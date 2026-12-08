@@ -3,7 +3,15 @@
 **Question:** Can a PET map built only from national open data reproduce the cantonal climate-model
 PET map (Kanton ZH, FITNAH-3D, 5 m) well enough to transfer the method to other Swiss cities?
 
-**Short answer (updated with v4, see section 3c):**
+**Short answer (updated with v5, see section 3d):**
+- **Best physics model (v5 E6):** v4 E plus subgrid crown-cover mixing, a new area-dependent tree cooling, water cooling, LST warming over sealed areas and stronger lawn heating. The parameters were chosen on 70 % of random points using what an ensemble of MaxEnt, RandomForest and GradBoost learned about the errors of E.
+  - 30 % test points: R² 0.57 / 0.71 / 0.79 at 5 / 10 / 100 m (E: 0.51 / 0.59 / 0.69); C-index 0.81 / 0.82 / 0.85; AUC ≥ 35 °C 0.87 / 0.90 / 0.92.
+  - Huber loss −7 to −22 % vs E; no overfitting (train and test are equal).
+- **Largest lever:** mixed pixels at canopy edges (40 % crown ≠ full shade), not the strength of the tree cooling.
+- **Statistics remain better** (RF+GB test R² 0.78 / 0.86 / 0.94) and are hardly affected by leakage (block split −0.01). The gap to physics shrank by a third, though, and physics needs no training map.
+
+<details><summary>Short answer v4</summary>
+
 - **Best physics model, no fitting (v4 E):** habitat-map trees and bushes (BAFU/WSL) plus evaporative cooling by vegetation.
   - 5 m: R² 0.56, RMSE 4.5 K, C-index 0.81 (81 % of all cell pairs ranked correctly), AUC ≥ 35 °C 0.87, AUC for cool refuges (< 23 °C) 0.86.
   - Computed at 5 m and read at 100 m: R² 0.83, RMSE 2.2 K.
@@ -11,6 +19,9 @@ PET map (Kanton ZH, FITNAH-3D, 5 m) well enough to transfer the method to other 
 - **Evaporative cooling** (literature constants, not fitted) removes most of the warm bias under trees (+2.3 → +0.5 K) and the literature value gives the lowest MSE and Huber loss among the tested strengths (0, 0.5, 1, 2).
 - **Learned weights:** with the v4 inputs, the linear re-weighting holds up on an independent half of the city (holdout R² 0.63 vs 0.47 in v3). Gradient boosting reaches R² 0.80 (5 m) to 0.94 (100 m).
 - **Recommendation for other cities:** physics E at 5 m, displayed at 25–100 m, as a hotspot and cool-refuge map. Absolute values are accurate to ±4 K per pixel and ±2 K per 100 m cell.
+
+
+</details>
 
 <details><summary>Short answer v3</summary>
 
@@ -534,6 +545,145 @@ Share of PET error explained by land-cover disagreement:
   - the habitat map exists for **all of Switzerland**, and the evaporative cooling needs no new data
   - the linear re-weighting (L1, F inputs), trained in Zurich, is now spatially robust (holdout R² 0.63 at 5 m, 0.77 at 100 m) and could be tested as a correction in a second city
 
+## 3d v5 – physical tree cooling, ensemble learning (MaxEnt, RF, GB) and ensemble-informed physics E6
+
+### Design: what is trained, what is tested
+- **Sample:** random points at least 50 m apart, so neighbouring pixels do not carry the same information. 23 240 points at 5 m, 22 497 at 10 m and 8 934 at 100 m.
+- **Split:** 70 % train and 30 % test, at random. Every choice (ensemble analysis, parameter grid, choice of E6) was made on the 70 % only. The 30 % were scored **once** at the end.
+- **Leakage check:** the same models were also trained and tested with a 1 km block split, so test points do not lie next to training points.
+- **Why physics needs a split at all:** physics computed purely from the literature needs none, because the canton's map is the test. E6, however, takes its parameters from what the ensemble learned on the canton's map. Without a split, its score would be optimistic.
+
+### New tree-cooling model (replaces the v4 term "1.0 K within 20 m + 1.5 K within 150 m")
+The v4 term had two faults:
+- **It diluted the cooling.** Scaling by cover share reduced a single street tree to about 0.05 K.
+- **It capped the cooling of large areas.** Even a closed forest could not cool by more than 2.5 K, and the cooling spread evenly over 150 m.
+
+The new term follows the physics of a park cool island:
+
+| Component | Assumption (literature) |
+|---|---|
+| Local, under or next to a crown | 1.0 K (crowns at midday: 1–2 K, Rahman et al. 2020) |
+| Maximum cooling inside a canopy patch | rises log-linearly with green area within 300 m: 1.5 K at 500 m² → 3 K at 8 ha (Bowler et al. 2010; Yu et al. 2020) |
+| Patch interior | full cooling only beyond the edge zone L_in (15–30 m from the edge) |
+| Outside the patch | decays from the edge value; reach 0.3·√A, limited to 15–100 m (park cool island reach of about one park width) |
+| Bushes | 0.5 K, local only |
+
+- The 4 K from the forest literature applies to **forest interiors against open land in the afternoon**. In the canton's map, forest interiors are flat at about 24 °C, so a larger value would only shift the level.
+- **Main finding on the training points:** the error of v4 E did **not** come from the strength of the cooling. It came from **mixed pixels at canopy edges**. Those were 2.9 K too cool, because a 5 m cell with 40 % crown was treated as fully shaded.
+  - The fix, **subgrid mixing**: PET = c · PET_shade + (1 − c) · PET_sun, with c the crown share within the cell.
+  - With mixing, the 10 m R² rises from 0.58 to 0.69 on the test points (E1mix: 0.688).
+
+### Ensemble on the training points (MaxEnt, RandomForest, GradBoost)
+Targets:
+- continuous PET
+- PET ≥ 35 °C (the main ensemble target)
+- PET ≥ 41 °C
+- the error of physics E: continuous, and > 3 K too cool or too warm
+
+Importance is grouped permutation importance in 8 physical groups, with 5-fold CV on the training points. A model counts as an **outlier** for a group when it differs clearly from the other two; outliers are excluded from the consensus.
+
+| Inner CV skill (training points) | 5 m | 10 m | 100 m |
+|---|---|---|---|
+| PET, R² (RF+GB ensemble) | 0.78 | 0.85 | 0.95 |
+| PET ≥ 35, AUC (rank-averaged ensemble) | 0.93 | 0.95 | 0.97 |
+| Error of E, R² | 0.54 | 0.64 | 0.81 |
+
+**Consensus importance at 5 m:**
+- **What explains the error of physics E:**
+  - radiation and shading geometry 57 % (person sunlit, ground sunlit)
+  - vegetation 26 %
+  - water 8 %
+  - wind 3 %
+  - everything else below 3 %
+- **What explains PET ≥ 35:**
+  - vegetation 61 %
+  - water 22 %
+  - radiation 11 %
+- **Outliers:** MaxEnt was the outlier 8 times at 5 m, 8 at 10 m and 4 at 100 m. RF and GB were outliers 2–4 times at each scale.
+  - MaxEnt uses a smoothed additive form (linear, quadratic and hinge features), so it puts more weight on radiation and wind and less on vegetation.
+  - The tree models capture the interaction "vegetation × sun", which MaxEnt cannot express.
+  - So the outlier is a model limitation, not a property of the data; the consensus of RF and GB was used.
+
+**Effects on the error of E** (accumulated local effects, 10th to 90th percentile; positive = canton warmer than E, so E too cool):
+
+| Variable | Effect | Physical reading → lever in the physics |
+|---|---|---|
+| Person sunlit (sun_p) | −2.6 K | Too much sun/shade contrast in mixed cells → **subgrid mixing**, crown transmissivity τ 0.03 → 0.06 |
+| Wind at 1.1 m | +2.3 K | Windy (open) places are warmer in FITNAH than in E. Tested: urban wind attenuation 0.7 → **worse**, rejected |
+| Tree height / vegetation share | −1.7 / −1.6 K | E too warm in dense canopy → edge zone L_in 30 → 15 m (full interior cooling sooner) |
+| Canopy area (log A) | +0.5 K | Small patches cool too much in E → keep cooling scaled by area (dmax 1.5 → 3 K) |
+| Distance to water | +0.7 K | Near water the canton is cooler → **water cooling on** (−2 K over water, decaying to 0 at 100 m) |
+| LST, built share | +0.3 K | Hot sealed surfaces are warmer in the canton → **LST anomaly as warming over sealed areas** |
+| Lawn (from the misclassification analysis) | −2.2 K | Dry July lawn heats more than assumed → ground heating × 1.4 |
+
+### Choosing E6 (training points only)
+- **Grid:** 52 configurations at 10 m (dmax 1.5/2/3 K × L_in 15/30 m × τ 0.03/0.06 × wind 1.0/0.7 × lawn 1.0/1.4, plus switches for water and LST).
+- **Verification:** the best 4 were rerun at 5 m. The selection criterion was the Huber loss (δ = 1 K), mean rank over 5 and 10 m. All values stay within literature ranges.
+- **Chosen E6:** mixing on, water on, LST over sealed areas on, dmax 3 K, L_in 15 m, τ 0.06, wind unchanged, lawn × 1.4.
+  - Training-point Huber at 10 m: 2.04 (E 2.51). At 5 m: 2.59 (E 2.80).
+- **Grid findings:**
+  - Wind attenuation made every configuration worse.
+  - τ and L_in barely matter (< 0.02 Huber).
+  - dmax 3 K is slightly better than 1.5–2 K.
+  - Lawn × 1.4 and water + LST each help.
+
+### Final result – 30 % test points (scored once)
+
+| Model | 5 m R² | 5 m RMSE | 5 m bias | 5 m C-index | 5 m AUC ≥ 35 | 5 m Huber | 10 m R² | 10 m Huber | 100 m R² | 100 m Huber |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Physics E (v4) | 0.510 | 4.71 | −0.57 | 0.802 | 0.856 | 2.80 | 0.591 | 2.49 | 0.686 | 1.72 |
+| E1 new patch cooling | 0.499 | 4.77 | −0.71 | 0.802 | 0.856 | 2.86 | 0.582 | 2.54 | 0.612 | 2.04 |
+| E2 + downwind spreading | 0.499 | 4.77 | −0.51 | 0.800 | 0.855 | 2.85 | 0.567 | 2.58 | 0.603 | 2.06 |
+| E3 trees habitat map ∪ LFI | 0.487 | 4.83 | −1.05 | 0.807 | 0.863 | 2.89 | 0.581 | 2.55 | 0.624 | 2.01 |
+| E4 + water | 0.510 | 4.72 | −0.81 | 0.803 | 0.857 | 2.82 | 0.595 | 2.50 | 0.625 | 2.00 |
+| E5 + LST over sealed areas | 0.508 | 4.72 | −0.35 | 0.805 | 0.859 | 2.80 | 0.573 | 2.57 | 0.463 | 2.63 |
+| E1 + subgrid mixing only | 0.537 | 4.58 | −0.80 | 0.805 | 0.865 | 2.78 | 0.688 | 2.17 | – | – |
+| **E6 ensemble-informed physics** | **0.571** | **4.41** | −0.34 | **0.811** | **0.871** | **2.59** | **0.711** | **2.03** | **0.789** | **1.34** |
+| Statistics RF+GB (PET) | 0.781 | – | – | 0.858 | 0.916 | 1.81 | 0.857 | 1.33 | 0.943 | 0.54 |
+| Hybrid GB (statistics + E6 outputs) | 0.777 | – | – | 0.856 | 0.915 | 1.82 | 0.856 | 1.34 | 0.948 | 0.51 |
+
+Train vs test for E6 (R²): 5 m 0.581 / 0.571, 10 m 0.704 / 0.711, 100 m 0.800 / 0.789. **No sign of overfitting**: E6 has only 8 parameters, and they were chosen from a coarse grid.
+
+**PET ≥ 35 °C** (AUC, test):
+
+| Scale | MaxEnt | RF | GB | Ensemble | E6 physics |
+|---|---|---|---|---|---|
+| 5 m | 0.925 | 0.932 | 0.932 | 0.932 | 0.871 |
+| 10 m | 0.941 | 0.947 | 0.947 | 0.948 | 0.899 |
+| 100 m | 0.967 | 0.968 | 0.973 | 0.972 | 0.922 |
+
+**Leakage check (1 km block split):** the statistical ensemble falls only slightly: R² 0.769 (5 m), 0.857 (10 m), 0.939 (100 m). Spatial autocorrelation therefore inflates the random split by at most 0.01.
+
+![final test metrics](comparison/v5/final_test_metrics.png)
+![importance](comparison/v5/importance_groups_5m.png)
+![ALE effects](comparison/v5/ale_error_effects_5m.png)
+![maps](comparison/v5/maps_10m_E_vs_E6.png)
+
+### Interpretation
+- **E6 is the best physics model in every measure at every scale.** On the test points, compared with E:
+  - R² +0.06 (5 m), +0.12 (10 m) and +0.10 (100 m)
+  - Huber loss −7 %, −18 % and −22 %
+  - heat-warning loss −13 %, −28 % and −32 %
+  - AUC ≥ 35 rises from 0.856 to 0.871, 0.858 to 0.899, and 0.857 to 0.922
+- **The largest single gain** comes from **subgrid mixing** (10 m: R² 0.59 → 0.69). The rest comes from water, LST over sealed areas and lawn (0.69 → 0.71). It is the simplest physical change, and it was invisible in v4 because there trees were treated as an on/off mask per cell.
+- **The new tree cooling alone (E1)** is not better than v4 E on the canton's map. It is physically more plausible (no dilution, no cap for large areas), but FITNAH itself shows only weak air cooling by trees (forest interiors about 24 °C, flat). The difference between the cooling concepts is smaller than the radiation error in mixed cells.
+- **Wind:** the ensemble shows that E is too cool in windy, open places. Attenuating urban wind would have been the obvious fix, but it made every configuration worse. That points to the air-temperature field: FITNAH heats open sealed areas via advection, which a point model cannot reproduce. It stays on the list of next steps (an air-temperature field).
+- **Physics vs statistics:** the statistics remain better (5 m R² 0.78 vs 0.57). The gap has shrunk by about a third (from 0.27 to 0.21 at 5 m, and from 0.27 to 0.15 at 10 m).
+  - The **hybrid** model (statistics with E6 as additional inputs) adds nothing at 5–10 m and helps slightly at 100 m. The statistics already learn the physics from the raw inputs.
+  - For transfer to other cities, physics E6 needs **no training map**. That is why it remains the recommended product.
+
+### Conclusion v5
+- **Recommended model: physics E6** (`output/pet_14h_v5E6_5m.tif`, `_10m.tif`).
+- Test-point results:
+
+  | Scale | R² | RMSE | C-index | AUC ≥ 35 |
+  |---|---|---|---|---|
+  | 5 m | 0.57 | 4.4 K | 0.81 | 0.87 |
+  | 10 m | 0.71 | 3.4 K | 0.82 | 0.90 |
+  | 100 m (computed at 100 m) | 0.79 | 2.4 K | 0.85 | 0.92 |
+
+- The parameters were chosen with the help of the canton's map, but they are only 8 values, all within literature ranges. They improve the physics, not a local fit, so the risk for transfer is small. It still has to be checked in a second city.
+
 ## 4 Transfer to other cities – assessment
 
 **Works without changes:**
@@ -552,7 +702,7 @@ Share of PET error explained by land-cover disagreement:
 - areas near water
 - night situations (no cold-air dynamics)
 
-**Updated after v3:** use variant C, computed at 5 m (or 10 m if compute is limited) and displayed at 25–100 m.
+**Updated after v5:** use physics E6 (section 3d), computed at 5–10 m and displayed at 25–100 m. (After v3: variant C), computed at 5 m (or 10 m if compute is limited) and displayed at 25–100 m.
 Report it as a hotspot and class map (AUC 0.87–0.94), not as absolute values. Do not transfer statistical corrections (L1) to other cities.
 L2 only where a FITNAH map exists for training, or after checking it on a second city.
 
@@ -581,5 +731,9 @@ L2 only where a FITNAH map exists for training, or after checking it on a second
 | `output/pet_14h_v4E_5m.tif`, `output/pet_14h_v4E_10m.tif` | **own PET v4, variant E (recommended)**, int16 × 0.1 °C, EPSG:2056 |
 | `comparison/v4/learn_eval_results.json`, `comparison/v4/treemap_comparison.json`, `comparison/v4/*.png` | all v4 metrics, tree-layer comparison, figures |
 | `prep_lrk.py` → `compare_treemaps.py` → `pet_model2.py --variant D/E/F [--evap-scale]` → `learn_eval.py` → `learn_figures.py` | pipeline v4 (the v3 scripts were extended; `learn_eval.py`/`learn_figures.py` now produce the v4 outputs) |
+
+| `output/pet_14h_v5E6_5m.tif`, `output/pet_14h_v5E6_10m.tif` | **own PET v5, physics E6 (recommended)**, int16 × 0.1 °C, EPSG:2056 |
+| `comparison/v5/ensemble_results.json`, `final_results.json`, `grid_10m.json`, `e6_choice.json`, `comparison/v5/*.png` | v5: ensemble importance/effects/outliers, test results, grid, E6 choice, figures |
+| `metrics_lib.py`, `learn_ens.py` → `select_e6.py grid/verify` → `pet_model2.py --variant X --cfg` → `final_eval.py` → `learn_figures_v5.py` | pipeline v5 |
 
 Reference map: `../output/pet_14h_zuerich_5m.tif` (Kanton ZH, AWEL, Klimamodell 2024, WCS `AwelLHKlimaanalyse2024ZHWCS`).
