@@ -1,0 +1,13 @@
+{
+ "alpha": 0.803921568627451,
+ "valid": 9692435,
+ "ok": 9692435,
+ "max_resid": 0.9756097560975547,
+ "quelle": "https://ows.geo.tg.ch/geofy_access_proxy/klimakarten_tag_pet",
+ "layer": "klimakarten_tag_pet",
+ "aufloesung_m": 10.0,
+ "flaeche_km2": 969.2435,
+ "min": 20.25,
+ "max": 57.5,
+ "mittel": 36.99451446533203
+}

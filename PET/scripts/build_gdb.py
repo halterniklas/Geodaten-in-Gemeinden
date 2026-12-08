@@ -70,8 +70,9 @@ for f in src_files:
         src = tags.get("SOURCE", "")
         datasets.append(dict(
             kanton=kt, raster_datei=f"raster/{name}", k001_datei=f"raster/{os.path.basename(k_f)}",
+            kantone_abgedeckt=tags.get("KANTONE", kt),
             quelle=("geodienste.ch WMS K001, SLD-Rekonstruktion (0.5 degC-Klassenmitte)" if "geodienste" in src
-                    else "kantonale Rohdaten: " + src),
+                    else src if "SLD" in src else "kantonale Rohdaten: " + src),
             aufloesung_m=float(r.res[0]), zellen=int(v.size), flaeche_km2=round(v.size * r.res[0] ** 2 / 1e6, 2),
             pet_min=round(float(v.min()), 2), pet_median=round(float(np.median(v)), 2), pet_mittel=round(float(v.mean()), 2),
             pet_p95=round(float(np.percentile(v, 95)), 2), pet_max=round(float(v.max()), 2),
@@ -108,8 +109,11 @@ kt_gdf = kt_gdf.dissolve("kantonsnummer", as_index=False)
 kt_gdf["geometry"] = kt_gdf.geometry.force_2d()
 attr = pd.DataFrame(KANTONE)
 in_gdb = {d["kanton"] for d in datasets}
+for d in datasets:  # ein Datensatz kann mehrere Kantone abdecken (z.B. SG: SG, AR, AI, GL)
+    in_gdb |= {t.strip()[:2] for t in d["kantone_abgedeckt"].split(",")}
 attr["in_gdb"] = attr["kt"].map(lambda k: "ja" if k in in_gdb else "nein")
 attr["in_ch_layer"] = "nein"
+attr["kategorie_nr"] = attr["kategorie"].str[0].astype("int32")
 attr["grund_nicht_ch"] = np.where(
     attr["in_gdb"] == "ja",
     "Methode nicht nachweislich identisch mit anderen Kantonen (Modell/Hoehe/Aufloesung/Referenz/Starttemperatur); "

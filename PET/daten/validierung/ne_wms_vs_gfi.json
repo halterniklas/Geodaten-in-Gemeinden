@@ -1,0 +1,17 @@
+{
+ "alpha": 1.0,
+ "valid": 19320388,
+ "ok": 19320388,
+ "max_resid": 0.0,
+ "quelle": "https://sitn.ne.ch/services/wms",
+ "layer": "cl201_p0_jour_pet",
+ "aufloesung_m": 10.0,
+ "flaeche_km2": 1932.0388,
+ "min": 10.5,
+ "max": 44.25,
+ "mittel": 28.169696807861328,
+ "val_n": 150,
+ "val_mae": 0.12898549437522888,
+ "val_bias": 0.012894846498966217,
+ "val_share_le_0_5": 1.0
+}
