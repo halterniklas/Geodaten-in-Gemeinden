@@ -7,6 +7,10 @@ Variant B  trees = LFI lidar vegetation height model (>= 3 m) ; tracks (swissTLM
            with ballast parameters ; Ta = station + lapse
 Variant C  as B, plus air temperature anomaly from Landsat 8/9 LST (JJA 2022-26):
            Ta += K_LST * (LST_150m - LST_station) ; water: Ta -= DT_WATER
+Variant D  trees + bushes from the BAFU/WSL habitat map 'Lebensraumkarte - Gehoelze' (forest polygons, single tree
+           crowns, bushes/hedges with crown heights) instead of LFI ; tracks as B ; Ta = station + lapse
+Variant E  as D, plus evaporative (transpiration) cooling of the air by trees and bushes (see EVAP_* below)
+Variant F  trees = union of LFI and habitat map, bushes from the habitat map, LST term as C, plus evaporative cooling
 Writes features + physical PET for every cell of the scale to <out>/features_<res>m_<variant>.npz
 """
 import argparse, json, math, sys, time, warnings
@@ -23,6 +27,16 @@ from pythermalcomfort.models import pet_steady
 GROUND_B = dict(GROUND, rail=(0.18, 0.92, 0.45, -3.41, 15.0))  # ballast: dark, porous, dry -> hotter
 K_LST = 0.30       # Ta anomaly per K of LST anomaly (daytime, literature range ~0.2-0.5)
 DT_WATER = 2.0     # air over large water bodies cooler than over land at 14:00 [K]
+# Evaporative cooling by woody vegetation (fixed a priori from literature, NOT fitted to the canton map):
+#   dTa = -(EVAP_LOCAL * fv_20m + EVAP_NBH * fv_150m),   fv = tree cover + 0.5 * bush cover
+#   EVAP_LOCAL 1.0 K: air under/next to crowns, midday, 1-2 K in street-tree measurements (review Rahman et al. 2020)
+#   EVAP_NBH   1.5 K: neighbourhood park/canopy cool island, ~1 K for parks (Bowler et al. 2010 meta-analysis),
+#                     up to 2-4 K for blocks with >40 % canopy (Ziter et al. 2019, PNAS)
+#   -> a closed forest is 2.5 K cooler than a treeless neighbourhood, a single street tree ~0.1-0.5 K.
+#   Energy-balance check: transpiration LE ~250 W/m2 crown + avoided sensible heat ~150 W/m2, advected over 150 m at
+#   1.5 m/s into a 40 m deep mixed layer gives ~0.8 K per 100 % cover -> the empirical constants are at the upper end;
+#   a sensitivity run (--evap-scale 0.5 / 2) is reported.
+EVAP_LOCAL, EVAP_NBH, BUSH_W = 1.0, 1.5, 0.5
 
 
 def log(*a):
@@ -44,7 +58,9 @@ def agg(a, f, how="mean"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True); ap.add_argument("--res", type=float, required=True)
-    ap.add_argument("--variant", choices=["A", "B", "C"], required=True)
+    ap.add_argument("--variant", choices=list("ABCDEF"), required=True)
+    ap.add_argument("--evap-scale", type=float, default=1.0)
+    ap.add_argument("--tag", default="")
     ap.add_argument("--station-csv", nargs="+", required=True)
     ap.add_argument("--station", default="47.381003,8.567194,604,2685223,1248410")
     ap.add_argument("--out", type=Path, required=True)
@@ -63,7 +79,21 @@ def main():
     vcov = g("vhm_cover"); vmax = g("vhm_max", "max")
     building = bfrac >= 0.5
     water = (wfrac >= 0.5) & ~building
-    if a.variant == "A":
+    bush = np.zeros_like(building); bush_h = np.zeros(building.shape, np.float32)
+    if a.variant in "DEF":
+        lcov = np.clip(g("lrk_forest") + g("lrk_tree"), 0, 1); bcov = g("lrk_bush")
+        lh = g("lrk_tree_h", "max")
+        if a.variant == "F":
+            lcov = np.maximum(lcov, vcov)
+        tree = (lcov >= 0.5) & ~building & ~water
+        th = np.maximum(vmax, lh); th[th < 2.5] = 15.0          # forest polygon without lidar height -> 15 m
+        tree_h = np.where(tree, dtm + th, -1e4)
+        bush = (bcov >= 0.5) & ~tree & ~building & ~water
+        bush_h = np.clip(np.maximum(g("lrk_bush_h", "max"), 1.0), 1.0, 6.0)
+        tree_h = np.where(bush, dtm + bush_h, tree_h)            # bushes: low vegetation obstacles
+        rail = (rfrac >= 0.5) & ~building & ~tree & ~bush & ~water
+        fv = np.clip(lcov + BUSH_W * bcov, 0, 1)
+    elif a.variant == "A":
         tree = (ndsm >= 2.0) & ~building & ~water & (ndvi >= 0.30)
         tree_h = np.where(tree, dsm, -1e4)
         rail = np.zeros_like(building)
@@ -71,22 +101,24 @@ def main():
         tree = (vcov >= 0.5) & ~building & ~water
         tree_h = np.where(tree, dtm + vmax, -1e4)
         rail = (rfrac >= 0.5) & ~building & ~tree & ~water
-    elevated_struct = (ndsm >= 2.0) & ~building & ~tree & ~water & (ndvi < 0.30)
+    if a.variant not in "DEF":
+        fv = tree.astype(np.float32)
+    elevated_struct = (ndsm >= 2.0) & ~building & ~tree & ~bush & ~water & (ndvi < 0.30)
     obstacle = building | elevated_struct
     cls = np.ones(building.shape, np.uint8)                      # 1 sealed/open
     cls[(ndvi >= 0.45) & (ndsm < 2)] = 2                         # 2 lawn
     cls[rail] = 5                                                # 5 tracks
-    cls[water] = 3; cls[tree] = 4; cls[building] = 9
+    cls[water] = 3; cls[bush] = 6; cls[tree] = 4; cls[building] = 9
     z0 = dtm.astype(np.float32)
     Hb = np.where(obstacle, dsm, dtm).astype(np.float32)
     Hv = tree_h.astype(np.float32)
     h, w = z0.shape
     log(f"res {res} m, grid {w}x{h}, variant {a.variant}",
-        {k: round(float((cls == v).mean()) * 100, 1) for k, v in dict(sealed=1, lawn=2, water=3, tree=4, rail=5, bld=9).items()})
+        {k: round(float((cls == v).mean()) * 100, 1) for k, v in dict(sealed=1, lawn=2, water=3, tree=4, rail=5, bush=6, bld=9).items()})
 
     n_az = 32 if res <= 10 else 16
     svf_b, svf_bv = sky_view_factors(Hb, Hv, z0, n_az, 200 if res <= 10 else 1000, res)
-    svf_bv[tree] = 0.0
+    svf_bv[tree] = 0.0      # inside crown: sky only through foliage (bushes are below 1.1 m person height only partly)
     svf = svf_bv + TAU_VEG * (svf_b - svf_bv)
 
     sc = scenario_from_station(a.station_csv, lat, lon, alt); sun = sun_and_partition(sc)
@@ -98,7 +130,7 @@ def main():
     # air temperature
     Ta = (sc["ta"] - 0.0065 * (z0 - alt)).astype(np.float32)
     lst_anom = np.zeros_like(Ta)
-    if a.variant == "C":
+    if a.variant in "CF":
         k = max(1, int(round(150 / res)))
         lst_f = np.where(np.isfinite(lst), lst, 0); m = np.isfinite(lst).astype(np.float32)
         lst_s = uniform_filter(lst_f, k) / np.maximum(uniform_filter(m, k), 1e-3)
@@ -107,6 +139,11 @@ def main():
         ref = np.nanmean(lst_s[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3])
         lst_anom = np.nan_to_num(lst_s - ref)
         Ta = Ta + K_LST * lst_anom - DT_WATER * uniform_filter(water.astype(np.float32), max(1, int(round(50 / res))))
+    dTa_evap = np.zeros_like(Ta)
+    if a.variant in "EF":
+        k20, k150 = max(1, int(round(40 / res)) | 1), max(1, int(round(300 / res)) | 1)
+        dTa_evap = -a.evap_scale * (EVAP_LOCAL * uniform_filter(fv, k20) + EVAP_NBH * uniform_filter(fv, k150))
+        Ta = Ta + dTa_evap
     TaK = Ta + 273.15
 
     # radiation -> Tmrt  (same scheme as pet_model.py)
@@ -114,7 +151,7 @@ def main():
     params = GROUND if a.variant == "A" else GROUND_B
     alb = np.full((h, w), params["paved"][0], np.float32); emi = np.full((h, w), params["paved"][1], np.float32)
     dTg = np.zeros((h, w), np.float32)
-    for kcls, name in [(1, "paved"), (2, "grass"), (3, "water"), (4, "grass"), (5, "rail")]:
+    for kcls, name in [(1, "paved"), (2, "grass"), (3, "water"), (4, "grass"), (5, "rail"), (6, "grass")]:
         if name not in params:
             continue
         al, em, tgk, tst, tmax = params[name]
@@ -140,7 +177,7 @@ def main():
     oh = uniform_filter(np.where(obstacle | tree, np.where(tree, np.nan_to_num(Hv - z0), ndsm), 0).astype(np.float32),
                         max(1, int(round(100 / res))))
     v = u_open * np.sqrt(np.clip(svf_b, 0, 1)) / (1 + oh / 10.0)
-    v[tree] *= 0.7; v = np.clip(v, 0.5, 4.0).astype(np.float32)
+    v[tree] *= 0.7; v[bush] *= 0.6; v = np.clip(v, 0.5, 4.0).astype(np.float32)
 
     # PET (LUT, exact MEMI values at nodes)
     ea = sc["ea_hpa"]; out_ok = ~building & ~nodata & np.isfinite(Ta) & np.isfinite(Tmrt) & np.isfinite(v)
@@ -159,15 +196,17 @@ def main():
     for rad in (25, 50, 100):
         kk = max(1, int(round(2 * rad / res)) | 1)
         for name, m in [("sealed", (cls == 1) | (cls == 9)), ("tree", cls == 4), ("lawn", cls == 2),
-                        ("water", cls == 3), ("rail", cls == 5), ("bld", cls == 9)]:
+                        ("water", cls == 3), ("rail", cls == 5), ("bld", cls == 9), ("bush", cls == 6)]:
             F[f"f_{name}_{rad}"] = uniform_filter(m.astype(np.float32), kk)
-    np.savez_compressed(a.out / f"features_{int(res)}m_{a.variant}.npz",
+    np.savez_compressed(a.out / f"features_{int(res)}m_{a.variant}{a.tag}.npz",
                         pet=PET, tmrt=Tmrt.astype(np.float32), ta=Ta.astype(np.float32), wind=v, svf_b=svf_b, svf=svf,
                         sun_p=sun_p.astype(np.float32), sun_g=sun_g.astype(np.float32), cls=cls, ndvi=ndvi, ndsm=ndsm,
                         vhm=vmax, lst=np.nan_to_num(lst, nan=np.nanmedian(lst)), lst_anom=lst_anom, elev=dtm,
-                        bfrac=bfrac, **F)
-    json.dump(dict(res=res, variant=a.variant, scenario=sc, sun=sun, K_LST=K_LST, DT_WATER=DT_WATER),
-              open(a.out / f"meta_{int(res)}m_{a.variant}.json", "w"), indent=1)
+                        bfrac=bfrac, fv=fv.astype(np.float32), dta_evap=dTa_evap.astype(np.float32), **F)
+    json.dump(dict(res=res, variant=a.variant, scenario=sc, sun=sun, K_LST=K_LST, DT_WATER=DT_WATER,
+                   EVAP_LOCAL=EVAP_LOCAL, EVAP_NBH=EVAP_NBH, BUSH_W=BUSH_W, evap_scale=a.evap_scale,
+                   dTa_evap_pct=np.nanpercentile(dTa_evap, [1, 50, 99]).round(2).tolist()),
+              open(a.out / f"meta_{int(res)}m_{a.variant}{a.tag}.json", "w"), indent=1)
     log("PET pct", np.nanpercentile(PET, [1, 25, 50, 75, 99]).round(1))
 
 

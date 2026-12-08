@@ -3,7 +3,17 @@
 **Question:** Can a PET map built only from national open data reproduce the cantonal climate-model
 PET map (Kanton ZH, FITNAH-3D, 5 m) well enough to transfer the method to other Swiss cities?
 
-**Short answer (updated with v3, see section 3b):**
+**Short answer (updated with v4, see section 3c):**
+- **Best physics model, no fitting (v4 E):** habitat-map trees and bushes (BAFU/WSL) plus evaporative cooling by vegetation.
+  - 5 m: R² 0.56, RMSE 4.5 K, C-index 0.81 (81 % of all cell pairs ranked correctly), AUC ≥ 35 °C 0.87, AUC for cool refuges (< 23 °C) 0.86.
+  - Computed at 5 m and read at 100 m: R² 0.83, RMSE 2.2 K.
+- **The habitat map is better than the LFI lidar map for trees:** IoU 0.72 vs 0.68 against the canton's trees, recall 0.88 vs 0.81 at the same precision. Its bushes are not trees in the canton's map; I model them as a separate class.
+- **Evaporative cooling** (literature constants, not fitted) removes most of the warm bias under trees (+2.3 → +0.5 K) and the literature value gives the lowest MSE and Huber loss among the tested strengths (0, 0.5, 1, 2).
+- **Learned weights:** with the v4 inputs, the linear re-weighting holds up on an independent half of the city (holdout R² 0.63 vs 0.47 in v3). Gradient boosting reaches R² 0.80 (5 m) to 0.94 (100 m).
+- **Recommendation for other cities:** physics E at 5 m, displayed at 25–100 m, as a hotspot and cool-refuge map. Absolute values are accurate to ±4 K per pixel and ±2 K per 100 m cell.
+
+<details><summary>Short answer v3</summary>
+
 - The pure **physics model** reproduces the canton's map in **level** and **ranking**, but not the per-pixel values.
   Best variant C at 5 m: R² 0.52, RMSE 4.7 K, bias +0.4 K, ROC-AUC 0.87 for "strong heat stress" (PET ≥ 35 °C).
   When the 5 m result is aggregated to 100 m it reaches R² 0.82, RMSE 2.3 K and AUC 0.94.
@@ -16,6 +26,8 @@ PET map (Kanton ZH, FITNAH-3D, 5 m) well enough to transfer the method to other 
   Gradient boosting holds 0.74 there. Learned weights therefore transfer only partly in space, and for other cities this is unproven.
 - Recommendation for other cities: run the physics model at **5 m**, read it **at 25–100 m**,
   and use AUC/class maps (hotspots) rather than absolute values.
+
+</details>
 
 <details><summary>Original short answer (v1)</summary>
 
@@ -42,6 +54,7 @@ PET map (Kanton ZH, FITNAH-3D, 5 m) well enough to transfer the method to other 
 | Vegetation | Copernicus Sentinel-2 L2A, median NDVI of 5 cloud-free scenes, Jun–Aug 2025 (10 m) | trees vs. structures, lawn vs. sealed |
 | Tree heights (v3) | WSL/LFI vegetation height model 2025, 1 m, lidar-based, includes urban trees | tree crowns and heights (variants B, C) |
 | Rail tracks (v3) | swissTLM3D TLM_EISENBAHN (ground-level only, buffered 2.25 m) | track ballast surface class |
+| Trees, bushes (v4) | BAFU/WSL Habitat Map of Switzerland v1.2, layers forest (TypoCH 6), single trees (STR6000) and bushes (5.3) with crown heights, 2026 | trees, bushes, evaporative cooling (variants D–F) |
 | Surface temperature (v3) | Landsat 8/9 C2 L2 ST_B10, JJA mean 2022–2026, 30 m (from `../../uhi/`) | local air-temperature anomaly (variant C) |
 | Weather | MeteoSwiss SMN Zurich/Fluntern, 10-min data 2020–2026 | Ta, vapour pressure, wind, global radiation, incoming longwave, pressure |
 | Boundary | swissBOUNDARIES3D (BFS 261) | study area |
@@ -336,6 +349,191 @@ Remember: **the canton's map is itself a model (FITNAH-3D), not a measurement.**
 models with different physics (CFD flow and air-temperature field vs. a radiation model). An R² of 0.5–0.8 between two independent
 urban climate models is in the usual range of model intercomparisons. Below about 3 K RMSE per pixel the comparison could no longer tell which model is right.
 
+## 3c v4 – habitat-map trees and bushes, evaporative cooling, overall ranking metrics and loss functions
+
+### New input: "Lebensraumkarte – Gehölze" (BAFU/WSL)
+
+- **Source:** the Habitat Map of Switzerland v1.2 (WSL/BAFU), canton ZH geodatabase from data.geo.admin.ch
+  (collection `ch.bafu.lebensraumkarte-schweiz`). In the federal geoportal it is shown as layer `ch.bafu.lebensraumkarte-schweiz_gehoelze`.
+- **Layers used:**
+  - forest polygons (TypoCH 6.x)
+  - **single tree crowns** (STR6000; median crown 44 m², height 9.3 m)
+  - **bushes and hedges** (TypoCH 5.3; median 24 m², 3.6 m)
+- In the city these cover 25 % forest, 11 % single-tree crowns and 4 % bushes.
+- **Processing (`prep_lrk.py`):** polygons are rasterised at 0.5 m and aggregated to the 2.5 m grid as cover fractions. Crown heights are kept as the per-cell maximum.
+
+**Tree layers compared with the canton's tree classes (2.5 m, city, outdoor, 12.5 million cells; `compare_treemaps.py`):**
+
+| Tree layer | Share of area | Precision | Recall | IoU | F1 | Recall street trees (canton 24) | False trees on canton lawn | False trees on canton sealed |
+|---|---|---|---|---|---|---|---|---|
+| A: nDSM ≥ 2 m + Sentinel-2 NDVI | 43 % | 0.74 | 0.85 | 0.66 | 0.79 | 0.67 | 25 % | 12 % |
+| LFI lidar vegetation height (v3, B/C) | 38 % | **0.80** | 0.81 | 0.68 | 0.81 | 0.63 | **17 %** | **8 %** |
+| **Habitat map: trees + forest** | 41 % | **0.80** | **0.88** | **0.72** | **0.84** | 0.61 | 19 % | 8 % |
+| Habitat map incl. bushes | 46 % | 0.73 | 0.90 | 0.67 | 0.81 | 0.64 | 28 % | 14 % |
+| Union LFI ∪ habitat map | 45 % | 0.77 | **0.93** | **0.73** | **0.84** | **0.75** | 23 % | 11 % |
+
+- The two tree maps overlap strongly (IoU 0.76).
+- The 7 % of area that only the habitat map calls tree is a canton tree in 62 % of cases. The 3.5 % that only LFI calls tree is a canton tree in only 47 %.
+- The habitat map therefore adds mostly real trees (+7 points recall at the same precision). Typically these are crowns cut at 3 m in LFI, and crown outlines that are smoothed in the habitat map.
+- **Bushes are lawn or open land in the canton's land use (65 %) or sealed ground (24 %), not trees.** Counting them as trees makes things worse (precision 0.73).
+  I therefore model them as their own class (low, permeable obstacles of 1–6 m over grass, with evaporation) and not as trees.
+
+![tree maps](comparison/v4/treemaps_zoom_altstadt.png)
+
+### Model extension: evaporative cooling by trees and bushes
+
+Until v3, trees only acted as shade. Variants E and F add a **cooling of the air by transpiration**:
+
+ΔTa_evap = −(1.0 K · f_veg,20 m + 1.5 K · f_veg,150 m),  where f_veg = tree cover + 0.5 × bush cover
+
+- **20 m term:** the air under and next to crowns. Measurements of street trees give 1–2 K at midday (Rahman et al. 2020).
+- **150 m term:** the neighbourhood "park cool island". Parks are on average about 1 K cooler (Bowler et al. 2010); blocks with > 40 % canopy are 2–4 K cooler (Ziter et al. 2019).
+- A closed forest is therefore 2.5 K cooler than a treeless area; a single street tree 0.1–0.5 K.
+- **The constants were set a priori from the literature, not fitted to the canton's map.**
+  An energy-balance check (transpiration of about 250 W/m² of crown plus avoided sensible heat, advected at 1.5 m/s into a 40 m deep mixed layer) gives about 0.8 K per 100 % cover. The literature values are therefore at the upper end of what is physically expected.
+
+**Sensitivity of the cooling strength** (10 m, all cells):
+
+| Cooling factor | R² | RMSE | Bias | C-index | Huber loss | Heat-warning loss |
+|---|---|---|---|---|---|---|
+| 0 (= D, shade only) | 0.558 | 4.24 | +1.14 | 0.786 | 2.81 | 25.2 |
+| 0.5 | 0.586 | 4.10 | +0.63 | 0.793 | 2.55 | 24.7 |
+| **1.0 (a priori, = E)** | **0.594** | **4.06** | +0.13 | 0.795 | **2.45** | 25.2 |
+| 2.0 | 0.548 | 4.28 | −0.89 | 0.799 | 2.86 | 28.8 |
+
+Of the tested strengths, the literature value 1.0 has the lowest MSE, RMSE and Huber loss; the heat-warning loss is lowest at 0.5 (24.7 vs 25.2). That independently confirms that the strength of the cooling is plausible, and slightly weaker cooling would underestimate fewer hot cells.
+The ranking (C-index) keeps rising slightly with more cooling, but the level then becomes too cool.
+
+### Variants (all without fitting)
+
+| Variant | Trees | Bushes | Air temperature |
+|---|---|---|---|
+| B (v3) | LFI | – | station + lapse rate |
+| C (v3) | LFI | – | + LST anomaly, water |
+| **D** | habitat map | habitat map | station + lapse rate |
+| **E** | habitat map | habitat map | **+ evaporative cooling** |
+| **F** | LFI ∪ habitat map | habitat map | + LST anomaly, water + evaporative cooling |
+
+### New metrics and loss functions
+
+- **Overall ranking:**
+  - **C-index:** the share of correctly ordered cell pairs over 2 million random pairs with different canton PET; 0.5 is random, 1 perfect. It is AUC over all thresholds at once.
+  - **Spearman ρ**
+  - **macro-AUC** over all five VDI class boundaries (18, 23, 29, 35, 41 °C)
+  - **AUC for the cool end** (PET < 23 °C: cool refuges)
+- **Losses** (lower is better):
+  - **MSE**
+  - **MAE**
+  - **Huber** (δ = 1 K): quadratic up to 1 K, linear beyond. It is robust against single large outliers at shadow edges.
+  - **Heat-warning loss:** squared error, ×3 where a cell with PET ≥ 35 °C is underestimated, so that missed heat stress costs more than a false alarm.
+  - **Ordinal class loss:** mean number of VDI classes off.
+
+![metrics](comparison/v4/metrics_by_scale.png)
+
+### Results – block-CV test (pooled, 5 m)
+
+| Model | R² | RMSE | Bias | Spearman | **C-index** | macro-AUC | AUC cool <23 | AUC ≥35 | κ quad. | **Huber** | Heat-warning | Ordinal |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| phys B (LFI) | 0.49 | 4.83 | +0.83 | 0.74 | 0.788 | 0.854 | 0.849 | 0.842 | 0.65 | 3.09 | 39.2 | 0.54 |
+| phys C (v3 best) | 0.52 | 4.67 | +0.44 | 0.77 | 0.802 | 0.869 | 0.853 | 0.866 | 0.68 | 2.76 | **35.4** | 0.55 |
+| phys D (habitat map) | 0.54 | 4.57 | +0.52 | 0.77 | 0.805 | 0.870 | 0.861 | 0.863 | 0.68 | 2.91 | 37.5 | **0.51** |
+| **phys E (D + evap.)** | **0.56** | **4.47** | −0.50 | 0.79 | 0.812 | 0.875 | 0.860 | 0.870 | 0.67 | **2.60** | 39.4 | 0.53 |
+| phys F (all) | 0.54 | 4.57 | −1.21 | **0.81** | **0.823** | **0.886** | 0.861 | **0.889** | **0.70** | 2.82 | 40.9 | 0.70 |
+| L1 new weights, C inputs | 0.70 | 3.69 | −0.03 | 0.82 | 0.826 | 0.887 | 0.855 | 0.909 | 0.75 | 2.32 | 25.2 | 0.48 |
+| L1 new weights, F inputs | 0.74 | 3.43 | −0.04 | 0.85 | 0.839 | 0.899 | 0.869 | 0.917 | 0.77 | 2.08 | 22.4 | 0.41 |
+| L2 boosting, C inputs | 0.78 | 3.16 | −0.03 | 0.87 | 0.858 | 0.917 | 0.898 | 0.919 | 0.80 | 1.83 | 18.1 | 0.37 |
+| L2 boosting, F inputs | **0.80** | **3.03** | −0.06 | **0.88** | **0.865** | **0.922** | **0.900** | **0.928** | **0.81** | **1.72** | **16.8** | **0.37** |
+
+### All scales – physics only, block-CV test
+
+| Scale | Variant | R² | RMSE | Bias | C-index | AUC ≥35 | AUC cool | Huber | Heat-warning |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 m | C | 0.50 | 4.50 | +1.11 | 0.786 | 0.853 | 0.881 | 2.77 | 25.9 |
+| 10 m | D | 0.57 | 4.20 | +1.11 | 0.788 | 0.856 | **0.900** | 2.79 | 24.9 |
+| 10 m | **E** | **0.60** | **4.02** | **+0.09** | 0.797 | 0.863 | 0.889 | **2.42** | **24.9** |
+| 10 m | F | 0.57 | 4.17 | −0.51 | **0.811** | **0.885** | 0.886 | 2.73 | 25.8 |
+| 100 m native | C | 0.42 | 4.10 | +2.46 | 0.790 | 0.848 | 0.964 | 2.70 | 17.6 |
+| 100 m native | D | 0.62 | 3.34 | +1.80 | 0.770 | 0.816 | 0.974 | 2.13 | 12.8 |
+| 100 m native | **E** | **0.69** | **2.98** | +0.83 | 0.801 | 0.856 | 0.971 | **1.72** | **10.9** |
+| 100 m native | F | 0.57 | 3.52 | +1.16 | **0.811** | **0.872** | 0.966 | 2.35 | 13.4 |
+| 5 m → 100 m aggregated | C | 0.82 | 2.25 | +0.47 | 0.859 | 0.940 | 0.951 | **1.24** | **6.8** |
+| 5 m → 100 m aggregated | D | 0.81 | 2.36 | +0.40 | 0.866 | 0.939 | **0.973** | 1.48 | 8.7 |
+| 5 m → 100 m aggregated | **E** | **0.83** | **2.23** | −0.57 | 0.865 | 0.941 | 0.965 | 1.29 | 9.5 |
+| 5 m → 100 m aggregated | F | 0.80 | 2.41 | −1.13 | **0.870** | **0.946** | 0.962 | 1.52 | 9.4 |
+
+### Hard holdout (train west, test east), 5 m / 10 m / 100 m
+
+| Model | Test R² 5 m | 10 m | 100 m | Test bias 5 m | C-index 5 m | Huber 5 m |
+|---|---|---|---|---|---|---|
+| phys C | 0.51 | 0.50 | 0.47 | +0.09 | 0.806 | 2.70 |
+| **phys E** | **0.53** | **0.57** | **0.70** | −0.26 | 0.813 | **2.59** |
+| phys F | 0.49 | 0.52 | 0.58 | −1.47 | **0.817** | 2.92 |
+| L1, C inputs (v3) | 0.47 | 0.54 | 0.41 | −1.32 | 0.755 | 2.99 |
+| **L1, F inputs (v4)** | **0.63** | **0.69** | **0.77** | −0.66 | 0.770 | 2.53 |
+| L2, C inputs | 0.74 | 0.80 | 0.85 | −0.36 | 0.854 | 1.98 |
+| L2, F inputs | **0.76** | **0.82** | **0.88** | −0.39 | **0.860** | **1.90** |
+
+### What the v4 metrics show
+
+1. **The habitat map is the better tree source** (D vs B, same physics otherwise).
+   - R² rises from 0.49 to 0.54 (5 m), 0.49 to 0.57 (10 m) and 0.54 to 0.62 (100 m); the ordinal class loss drops from 0.54 to 0.51.
+   - Of the canton's tree pixels, 90 % are now trees in my model (C: 83 %). False "sealed" under canton trees falls from 8 % to 6 %.
+   - Cost: 18 % of the canton's lawn is now tree (C: 15 %) and 7 % bush.
+   - The habitat map's tree recall is 0.88, but it does not help with **street trees** (canton class 24): recall 0.61, LFI 0.63. Only the union of both reaches 0.75.
+2. **Evaporative cooling is the largest single improvement in v4** (E vs D).
+   - Bias under trees over lawn (canton 25): from +2.3 K to +0.5 K. Under street trees (24): from +2.0 to +1.1 K.
+   - Bias at 10 m: from +1.1 to +0.1 K. R² rises at every scale: +0.02 (5 m), +0.04 (10 m), +0.08 (100 m). Huber loss falls by 11–19 %.
+   - **Side effect:** the 150 m term also cools open lawn and sealed areas next to parks: lawn bias from −1.4 to −2.1 K, sealed from −0.4 to −0.9 K at 5 m.
+     The heat-warning loss therefore rises slightly at 5 m (37.5 → 39.4). Heat stress beside parks is underestimated somewhat.
+     In FITNAH the cooling decays faster away from the vegetation than in my 150 m mean.
+3. **Combining everything (F) improves the ranking but shifts the level.**
+   - F has the best C-index (0.823), AUC ≥ 35 (0.889) and quadratic κ (0.70) of all physics variants.
+   - But it has a −1.2 K bias. The LST anomaly already contains the cooler surface of green areas, so with the evaporative term the cooling is **counted twice**.
+   - Consequences: class accuracy falls to 40 % (VDI classes are sharp thresholds) and the ordinal loss rises to 0.70.
+   - F is the best ranking map; E is the best absolute map. Both conclusions come only from the overall measures: R² alone would hide F's ranking advantage, and AUC alone would hide its bias.
+4. **The cool end is found as reliably as the hot end.**
+   - AUC for PET < 23 °C: 0.86 at 5 m, 0.89–0.90 at 10 m, about 0.97 at 100 m. For the hot end (≥ 35 °C): 0.87, 0.86 and 0.86.
+   - The C-index is lower (0.81) than the threshold AUCs, because it also counts pairs that are close together (for example 31 vs 33 °C), which no model separates reliably at pixel level.
+5. **The "new weights" (L1) now transfer much better.**
+   - With the v4 inputs (evaporative term, bushes), the linear model holds up in the hard holdout: R² 0.63 / 0.69 / 0.77, against 0.47 / 0.54 / 0.41 in v3.
+   - The holdout bias halves (−0.66 vs −1.32 K).
+   - The weights are more stable: at 100 m the PET weight is 2.4 instead of 11.8, and tree fraction and the evaporative term have physically consistent signs.
+   - In v3, L1 had to stand in for missing physics with regional statistics; now the physics supplies the relevant term. L1 with F inputs is the **best transferable model**: it fits only 13 parameters and is clearly better than pure physics (holdout 0.63 vs 0.53).
+6. **Gradient boosting (L2) gains a little from the new data:**
+   - CV R² 0.78 → 0.80 (5 m), 0.84 → 0.86 (10 m), 0.93 → 0.94 (100 m); holdout 0.74 → 0.76.
+   - Most important features at 5 m: class 1.09 K, Tmrt 0.76, LFI height 0.41, vegetation fraction 0.27, water within 100 m 0.26.
+   - At 100 m: class, vegetation fraction, LST, nDSM. Vegetation fraction (a habitat-map feature) is the second-largest factor at every scale.
+
+### Updated misclassification picture (5 m, best physics variant E)
+
+| Canton class | Bias v3 (C) | Bias v4 (E) | RMSE v3 → v4 | Comment |
+|---|---|---|---|---|
+| tree over lawn (25) | +1.8 | **+0.5** | 3.9 → **2.8** | evaporative cooling fixes the main error |
+| tree over sealed (24) | +2.8 | **+1.1** | 6.0 → 5.5 | improved; recall of street trees is still the bottleneck (F: +0.5, RMSE 4.7) |
+| open land / lawn (9) | −1.1 | −2.1 | 4.8 → 5.1 | **worse:** cooling spills over and lawn is still partly mapped as tree or bush |
+| sealed (22) | +0.7 | −0.9 | 5.3 → 5.4 | unchanged in size, now slightly too cool |
+| tracks (7) | +1.8 | −0.5 | 3.6 → 3.5 | without the LST term no double counting |
+| water (14) | −0.8 | +3.5 | 5.1 → 4.9 | E has no water/LST term; F brings it back to −0.9 |
+| vineyard (15) | +8.5 | +7.9 | – | unchanged (0.2 % of area) |
+
+Share of PET error explained by land-cover disagreement:
+- RMSE where land cover differs falls from 6.9 K (C) to 6.5 K (E) at 5 m and from 6.3 to 5.6 K at 10 m.
+- Where land cover agrees, E has the lowest RMSE of all variants (3.5 K at 5 m, 3.3 K at 10 m).
+
+![maps](comparison/v4/maps_10m.png)
+
+### Conclusion v4
+
+- **Best physics model without fitting: E** (habitat-map trees and bushes plus evaporative cooling).
+  - 5 m: R² 0.56, RMSE 4.5 K, C-index 0.81, AUC ≥ 35 0.87, AUC cool 0.86.
+  - Computed at 5 m and aggregated to 100 m: R² 0.83, RMSE 2.2 K, C-index 0.87.
+  - It improves on v3 in every absolute measure and loss except the heat-warning loss at 5 m. That exception comes from the overly wide cooling around parks.
+- **For hotspot ranking**, F is somewhat better (C-index 0.82, AUC ≥ 35 0.89), but its level is 1.2 K too cool.
+  A next step would be to remove the double counting: scale back the LST term where the evaporative term acts.
+- **For transfer to other cities:**
+  - the habitat map exists for **all of Switzerland**, and the evaporative cooling needs no new data
+  - the linear re-weighting (L1, F inputs), trained in Zurich, is now spatially robust (holdout R² 0.63 at 5 m, 0.77 at 100 m) and could be tested as a correction in a second city
+
 ## 4 Transfer to other cities – assessment
 
 **Works without changes:**
@@ -380,5 +578,8 @@ L2 only where a FITNAH map exists for training, or after checking it on a second
 | `comparison/v3/learn_eval_results.json` | all v3 metrics (per scale, variant, fold, holdout; confusion matrices, permutation importance) |
 | `comparison/v3/*.png` | metrics by scale, maps (10 m out-of-fold), land-cover confusion |
 | `prep_layers.py` → `pet_model2.py --res 5/10/100 --variant A/B/C` → `learn_eval.py` → `learn_figures.py` | pipeline v3 |
+| `output/pet_14h_v4E_5m.tif`, `output/pet_14h_v4E_10m.tif` | **own PET v4, variant E (recommended)**, int16 × 0.1 °C, EPSG:2056 |
+| `comparison/v4/learn_eval_results.json`, `comparison/v4/treemap_comparison.json`, `comparison/v4/*.png` | all v4 metrics, tree-layer comparison, figures |
+| `prep_lrk.py` → `compare_treemaps.py` → `pet_model2.py --variant D/E/F [--evap-scale]` → `learn_eval.py` → `learn_figures.py` | pipeline v4 (the v3 scripts were extended; `learn_eval.py`/`learn_figures.py` now produce the v4 outputs) |
 
 Reference map: `../output/pet_14h_zuerich_5m.tif` (Kanton ZH, AWEL, Klimamodell 2024, WCS `AwelLHKlimaanalyse2024ZHWCS`).

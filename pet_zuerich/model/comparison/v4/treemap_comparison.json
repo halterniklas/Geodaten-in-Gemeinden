@@ -1,0 +1,77 @@
+{
+ "n_cells": 12492436,
+ "canton_tree_share": 0.37409197053320903,
+ "A_ndvi_ndsm": {
+  "share": 0.4281258675249567,
+  "precision": 0.7447151309706666,
+  "recall": 0.8522818895346349,
+  "iou": 0.6595801160818717,
+  "f1": 0.7948758962466779,
+  "accuracy": 0.835445784953391,
+  "recall_tree_over_sealed_24": 0.6694389530326506,
+  "recall_tree_over_lawn_25": 0.8741615909837109,
+  "false_tree_on_canton_lawn_9": 0.24637938167298964,
+  "false_tree_on_canton_sealed_22": 0.12481159415666754
+ },
+ "LFI_vhm": {
+  "share": 0.3770147791831793,
+  "precision": 0.8029533106587856,
+  "recall": 0.8092268451550504,
+  "iou": 0.6751511280172715,
+  "f1": 0.8060778716919569,
+  "accuracy": 0.8543437805084613,
+  "recall_tree_over_sealed_24": 0.6334881334606481,
+  "recall_tree_over_lawn_25": 0.8302647108655511,
+  "false_tree_on_canton_lawn_9": 0.16855483283100195,
+  "false_tree_on_canton_sealed_22": 0.08336948598898514
+ },
+ "LRK_trees_forest": {
+  "share": 0.4126683538742964,
+  "precision": 0.7999836282860542,
+  "recall": 0.8824779813922436,
+  "iou": 0.72296212203418,
+  "f1": 0.839208375841286,
+  "accuracy": 0.8734955296148805,
+  "recall_tree_over_sealed_24": 0.6109318343306099,
+  "recall_tree_over_lawn_25": 0.9147783020177336,
+  "false_tree_on_canton_lawn_9": 0.192247085152906,
+  "false_tree_on_canton_sealed_22": 0.0838934336675859
+ },
+ "LRK_trees_forest_bushes": {
+  "share": 0.4579651238557476,
+  "precision": 0.732003286081348,
+  "recall": 0.896121814898188,
+  "iou": 0.6747484434201512,
+  "f1": 0.8057907992942367,
+  "accuracy": 0.8384068567571609,
+  "recall_tree_over_sealed_24": 0.6391012498702081,
+  "recall_tree_over_lawn_25": 0.9267124985761286,
+  "false_tree_on_canton_lawn_9": 0.27945660613775797,
+  "false_tree_on_canton_sealed_22": 0.13681852908667227
+ },
+ "union_LFI_LRK": {
+  "share": 0.4476945089012263,
+  "precision": 0.7741451277938848,
+  "recall": 0.9264580640743626,
+  "iou": 0.7293269749076894,
+  "f1": 0.8434807130058449,
+  "accuracy": 0.8713745661774853,
+  "recall_tree_over_sealed_24": 0.74769275873372,
+  "recall_tree_over_lawn_25": 0.9478585451910476,
+  "false_tree_on_canton_lawn_9": 0.2289260042303428,
+  "false_tree_on_canton_sealed_22": 0.11319941432697844
+ },
+ "LFI_vs_LRK": {
+  "iou": 0.7638883599345229,
+  "only_LFI": 0.0350261550269299,
+  "only_LRK": 0.07067972971804698,
+  "only_LRK_canton_says_tree": 0.6204785709917301,
+  "only_LFI_canton_says_tree": 0.4697231478053396
+ },
+ "bushes_canton_class_share": {
+  "9": 0.6545337995117607,
+  "22": 0.23699273313806282,
+  "24": 0.022233609851013258,
+  "25": 0.08071454639313666
+ }
+}
