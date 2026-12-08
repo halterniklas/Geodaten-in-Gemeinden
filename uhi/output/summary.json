@@ -1,0 +1,19 @@
+{
+ "urban_pixels": 2664951,
+ "uhi_mean": 5.790759086608887,
+ "uhi_median": 5.544599533081055,
+ "uhi_p05": 1.238368034362793,
+ "uhi_p95": 11.185943603515625,
+ "n_obs_median_urban": 56.0,
+ "scenes": 400,
+ "path_dates": 213,
+ "path_dates_used": 207,
+ "algorithm": "UHI = JJA mean LST(urban) - local rural mean LST (circular window)",
+ "lst_source": "Landsat 8/9 C2 L2SP T1 ST_B10, JJA 2022-2026, Planetary Computer",
+ "qa_mask": "QA_PIXEL bits 0,1,2,3,4,5,7 (fill, dilated cloud, cirrus, cloud, shadow, snow, water)",
+ "landcover": "ARE Siedlung 2024; ESA CCI LC 2020 (outside CH)",
+ "urban_threshold": "ARE settlement fraction >= 0.5",
+ "kernel": "disc radius 5.0 km, min 1000 rural px",
+ "n_path_dates": "207",
+ "resolution_note": "30 m = Landsat L2 product grid; TIRS native resolution is 100 m (USGS resamples to 30 m by cubic convolution)"
+}
