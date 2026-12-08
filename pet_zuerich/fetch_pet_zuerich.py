@@ -18,11 +18,15 @@ g = gpd.read_file(boundary_gpkg, layer="tlm_hoheitsgebiet")
 z = g[g["bfs_nummer"] == 261]
 z = gpd.GeoDataFrame(z[["name", "bfs_nummer"]], geometry=z.geometry.force_2d(), crs=g.crs)
 xmin, ymin, xmax, ymax = z.total_bounds + np.array([-200, -200, 200, 200])
+# snap the request to the native 5 m pixel edges (x.5 m in LV95), otherwise the WCS resamples
+EDGE_X, EDGE_Y, RES = 2668147.5, 1284442.5, 5.0
+xmin = EDGE_X + np.floor((xmin - EDGE_X) / RES) * RES; xmax = EDGE_X + np.ceil((xmax - EDGE_X) / RES) * RES
+ymin = EDGE_Y + np.floor((ymin - EDGE_Y) / RES) * RES; ymax = EDGE_Y + np.ceil((ymax - EDGE_Y) / RES) * RES
 
 for cov, name in COVERAGES.items():
     raw = work / f"{cov}_raw.tif"
     url = (f"{WCS}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&FORMAT=image/tiff&COVERAGEID={cov}"
-           f"&SUBSET=x({xmin:.0f},{xmax:.0f})&SUBSET=y({ymin:.0f},{ymax:.0f})")
+           f"&SUBSET=x({xmin:.1f},{xmax:.1f})&SUBSET=y({ymin:.1f},{ymax:.1f})")
     urllib.request.urlretrieve(url, raw)
     with rasterio.open(raw) as r:
         a, tr = mask(r, z.geometry, crop=True, nodata=-32768, filled=True)
