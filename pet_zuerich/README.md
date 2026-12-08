@@ -18,3 +18,8 @@ This is **model output from the canton**. It was not computed in this repository
 typical hot summer day. It is not a climatology like the Landsat UHI map in `../uhi`.
 
 Reproduce: `python3 fetch_pet_zuerich.py <path to swissBOUNDARIES3D gpkg>`
+
+## Own PET model and comparison
+
+`model/` holds an independent PET map built only from national primary data (swisstopo, MeteoSwiss, Sentinel-2),
+compared with this cantonal map. Method, results and an assessment of transfer to other cities are in [`model/REPORT.md`](model/REPORT.md).
