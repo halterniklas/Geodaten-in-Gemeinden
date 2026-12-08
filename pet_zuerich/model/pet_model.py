@@ -88,6 +88,7 @@ def scenario_from_station(csv_files, lat, lon, station_alt):
     d = d.drop_duplicates("t").set_index("t").sort_index()
     d = d[d.index.month.isin([6, 7, 8])]
     cols = ["tre200s0", "pva200s0", "ure200s0", "fkl010z0", "gre000z0", "ods000z0", "oli000z0", "sre000z0", "prestas0"]
+    wd = pd.to_numeric(d["dkl010z0"], errors="coerce") if "dkl010z0" in d else None
     d = d[cols].apply(pd.to_numeric, errors="coerce")
     day = d.groupby(d.index.date)
     morn = d.between_time("06:00", "14:00"); mday = d.between_time("06:00", "16:00")
@@ -99,12 +100,16 @@ def scenario_from_station(csv_files, lat, lon, station_alt):
     sel = s[(s.tmax >= 25) & (s.sun >= 0.95 * 480) & (s.wind <= 3.0)]
     med = sel.median(numeric_only=True)
     doy = int(np.median([pd.Timestamp(x).dayofyear for x in sel.index]))
+    wdir = None
+    if wd is not None:   # circular mean wind direction (from) at 11:50-12:10 UTC on the selected days
+        ww = wd.between_time("11:50", "12:10"); ww = ww[np.isin(ww.index.date, sel.index)].dropna()
+        rad = np.radians(ww.values); wdir = float(np.degrees(np.arctan2(np.sin(rad).mean(), np.cos(rad).mean())) % 360)
     return dict(n_days=int(len(sel)), first=str(sel.index.min()), last=str(sel.index.max()), doy=doy,
                 ta=float(med.tre200s0), ea_hpa=float(med.pva200s0), rh=float(med.ure200s0),
                 u10=float(med.fkl010z0), G=float(med.gre000z0),
                 D_meas=None if np.isnan(med.ods000z0) else float(med.ods000z0),
                 Lsky=float(med.oli000z0), p=float(med.prestas0), lat=lat, lon=lon,
-                station_alt=station_alt)
+                station_alt=station_alt, wind_dir=wdir)
 
 
 def sun_and_partition(sc):

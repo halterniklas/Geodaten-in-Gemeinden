@@ -11,6 +11,11 @@ Variant D  trees + bushes from the BAFU/WSL habitat map 'Lebensraumkarte - Gehoe
            crowns, bushes/hedges with crown heights) instead of LFI ; tracks as B ; Ta = station + lapse
 Variant E  as D, plus evaporative (transpiration) cooling of the air by trees and bushes (see EVAP_* below)
 Variant F  trees = union of LFI and habitat map, bushes from the habitat map, LST term as C, plus evaporative cooling
+Variant X  configurable successor of E (--cfg JSON, see DEFAULT_CFG / patch_cooling): evaporative cooling by
+           canopy PATCHES - saturating with distance from the patch edge inside, maximum growing with patch size,
+           decaying exponentially outside with a reach that grows with patch size, a local term under every
+           crown, bushes local only; optional downwind-only spreading, water cooling, LST warming over sealed
+           areas only, ground-temperature scaling of lawn / sealed surfaces
 Writes features + physical PET for every cell of the scale to <out>/features_<res>m_<variant>.npz
 """
 import argparse, json, math, sys, time, warnings
@@ -37,6 +42,53 @@ DT_WATER = 2.0     # air over large water bodies cooler than over land at 14:00 
 #   1.5 m/s into a 40 m deep mixed layer gives ~0.8 K per 100 % cover -> the empirical constants are at the upper end;
 #   a sensitivity run (--evap-scale 0.5 / 2) is reported.
 EVAP_LOCAL, EVAP_NBH, BUSH_W = 1.0, 1.5, 0.5
+# Variant X defaults (= E1). Literature anchors: street-tree / small green 1-2 K under crowns at midday
+# (Rahman et al. 2020); parks ~1 K mean, larger parks 1.5-3 K, cooling distance growing with park size and
+# decaying with distance (Bowler et al. 2010; Aram et al. 2019); forest-edge microclimate gradients of a few
+# tens of metres. Bushes: lower transpiration per ground area -> half the local term, no reach.
+DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_small=500.0, A_large=8e4, L_in=30.0,
+                   Lout_k=0.3, Lout_min=15.0, Lout_max=100.0, bush_w=0.5, downwind=False, upwind_factor=0.3,
+                   water=False, dt_water=2.0, lst_sealed=False, k_lst=0.30, lawn_dtg_scale=1.0, sealed_dtg_scale=1.0,
+                   subgrid_mix=False, tau_veg=0.03, wind_scale=1.0)
+# tau_veg: shortwave transmissivity of tree crowns (SOLWEIG default 0.03; measured 0.02-0.10 for urban broadleaf
+#          crowns in full leaf). wind_scale: attenuation of the open-field (station) wind at 1.1 m by urban
+#          roughness beyond the sky-view/obstacle reduction (pedestrian/rural wind ratios 0.2-0.6 are typical).
+# subgrid_mix: PET of a cell = c * PET(fully under crown) + (1-c) * PET(open part), c = crown cover fraction of the
+# cell from the 0.5 m habitat-map polygons. Physically this is the area mean the comparison uses; without it a cell
+# with 55 % crown is treated as 100 % shaded and one with 45 % as 0 % shaded.
+
+
+def patch_cooling(tree, bush, res, c, wind_dir=None):
+    """Air-temperature reduction [K, positive = cooler] from canopy; returns (dT, d_in, d_out, logA).
+    Effective patch size = canopy area within a 300 m window (robust against tree rows that connect parks into
+    city-wide networks). Inside canopy the cooling saturates with distance from the edge towards a maximum that
+    grows with log(area); outside it decays exponentially from the edge value of the nearest canopy with a reach
+    0.3*sqrt(area), limited to [Lout_min, Lout_max]."""
+    from scipy.ndimage import distance_transform_edt
+    t = tree.astype(np.float32)
+    k = max(1, int(round(300 / res)) | 1)
+    A = uniform_filter(t, k) * (k * res) ** 2
+    frac = np.clip(np.log10(np.maximum(A, 1) / c["A_small"]) / math.log10(c["A_large"] / c["A_small"]), 0, 1)
+    dmax = c["dmax_small"] + (c["dmax_large"] - c["dmax_small"]) * frac
+    d_in = distance_transform_edt(tree) * res
+    dT_in = c["local"] + (dmax - c["local"]) * (1 - np.exp(-np.maximum(d_in - 0.5 * res, 0) / c["L_in"]))
+    kb = max(1, int(round(100 / res)) | 1)
+    edge_val = uniform_filter(np.where(tree, dT_in, 0).astype(np.float32), kb) / np.maximum(uniform_filter(t, kb), 1e-6)
+    dist, (ir, ic) = distance_transform_edt(~tree, return_indices=True)
+    d_out = dist * res
+    Lout = np.clip(c["Lout_k"] * np.sqrt(A[ir, ic]), c["Lout_min"], c["Lout_max"])
+    out = edge_val[ir, ic] * np.exp(-d_out / Lout)
+    if c["downwind"] and wind_dir is not None:
+        rr, cc = np.indices(tree.shape)
+        ve, vn = (ic - cc).astype(np.float32), -(ir - rr).astype(np.float32)      # vector cell -> nearest canopy
+        th = math.radians(wind_dir)                                             # direction the wind comes FROM
+        cosang = (ve * math.sin(th) + vn * math.cos(th)) / np.maximum(np.hypot(ve, vn), 1e-6)
+        out *= c["upwind_factor"] + (1 - c["upwind_factor"]) * np.clip(cosang, 0, 1)   # canopy upwind -> full
+    dT = np.where(tree, dT_in, out).astype(np.float32)
+    dT[bush] = np.maximum(dT[bush], c["bush_w"] * c["local"])
+    if not tree.any():
+        dT[:] = 0; dT[bush] = c["bush_w"] * c["local"]
+    return dT, d_in.astype(np.float32), np.minimum(d_out, 2000).astype(np.float32), np.log10(np.maximum(A, 1)).astype(np.float32)
 
 
 def log(*a):
@@ -58,7 +110,8 @@ def agg(a, f, how="mean"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True); ap.add_argument("--res", type=float, required=True)
-    ap.add_argument("--variant", choices=list("ABCDEF"), required=True)
+    ap.add_argument("--variant", choices=list("ABCDEFX"), required=True)
+    ap.add_argument("--cfg", default="{}", help="JSON overrides of DEFAULT_CFG (variant X)")
     ap.add_argument("--evap-scale", type=float, default=1.0)
     ap.add_argument("--tag", default="")
     ap.add_argument("--station-csv", nargs="+", required=True)
@@ -66,6 +119,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(); a.out.mkdir(parents=True, exist_ok=True)
     lat, lon, alt, sx, sy = map(float, a.station.split(","))
+    cfg = dict(DEFAULT_CFG, **json.loads(a.cfg))
     z = np.load(a.base); tr = z["transform"]
     f = int(round(a.res / 2.5)); res = 2.5 * f
     g = lambda k, how="mean": agg(z[k].astype(np.float32), f, how)
@@ -80,10 +134,10 @@ def main():
     building = bfrac >= 0.5
     water = (wfrac >= 0.5) & ~building
     bush = np.zeros_like(building); bush_h = np.zeros(building.shape, np.float32)
-    if a.variant in "DEF":
+    if a.variant in "DEFX":
         lcov = np.clip(g("lrk_forest") + g("lrk_tree"), 0, 1); bcov = g("lrk_bush")
         lh = g("lrk_tree_h", "max")
-        if a.variant == "F":
+        if a.variant == "F" or (a.variant == "X" and cfg["trees"] == "union"):
             lcov = np.maximum(lcov, vcov)
         tree = (lcov >= 0.5) & ~building & ~water
         th = np.maximum(vmax, lh); th[th < 2.5] = 15.0          # forest polygon without lidar height -> 15 m
@@ -101,7 +155,7 @@ def main():
         tree = (vcov >= 0.5) & ~building & ~water
         tree_h = np.where(tree, dtm + vmax, -1e4)
         rail = (rfrac >= 0.5) & ~building & ~tree & ~water
-    if a.variant not in "DEF":
+    if a.variant not in "DEFX":
         fv = tree.astype(np.float32)
     elevated_struct = (ndsm >= 2.0) & ~building & ~tree & ~bush & ~water & (ndvi < 0.30)
     obstacle = building | elevated_struct
@@ -118,19 +172,22 @@ def main():
 
     n_az = 32 if res <= 10 else 16
     svf_b, svf_bv = sky_view_factors(Hb, Hv, z0, n_az, 200 if res <= 10 else 1000, res)
+    svf_bv0 = svf_bv.copy()
     svf_bv[tree] = 0.0      # inside crown: sky only through foliage (bushes are below 1.1 m person height only partly)
-    svf = svf_bv + TAU_VEG * (svf_b - svf_bv)
+    TAU = cfg["tau_veg"] if a.variant == "X" else TAU_VEG
+    svf = svf_bv + TAU * (svf_b - svf_bv)
 
     sc = scenario_from_station(a.station_csv, lat, lon, alt); sun = sun_and_partition(sc)
     sb, sv = sun_shadow(Hb, Hv, z0, sun["azi"], sun["elev"], res)
     sbp, svp = sun_shadow(Hb, Hv, z0 + 1.1, sun["azi"], sun["elev"], res)
+    sv0, svp0 = sv.copy(), svp.copy()      # own cell is not part of the ray -> open-part sun flags
     sv &= ~tree; svp &= ~tree
-    sun_g = sb * np.where(sv, 1.0, TAU_VEG); sun_p = sbp * np.where(svp, 1.0, TAU_VEG)
+    sun_g = sb * np.where(sv, 1.0, TAU); sun_p = sbp * np.where(svp, 1.0, TAU)
 
     # air temperature
     Ta = (sc["ta"] - 0.0065 * (z0 - alt)).astype(np.float32)
     lst_anom = np.zeros_like(Ta)
-    if a.variant in "CF":
+    if a.variant in "CF" or (a.variant == "X" and cfg["lst_sealed"]):
         k = max(1, int(round(150 / res)))
         lst_f = np.where(np.isfinite(lst), lst, 0); m = np.isfinite(lst).astype(np.float32)
         lst_s = uniform_filter(lst_f, k) / np.maximum(uniform_filter(m, k), 1e-3)
@@ -138,51 +195,80 @@ def main():
         c, r = int((sx - tr[2]) / res), int((tr[5] - sy) / res)
         ref = np.nanmean(lst_s[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3])
         lst_anom = np.nan_to_num(lst_s - ref)
-        Ta = Ta + K_LST * lst_anom - DT_WATER * uniform_filter(water.astype(np.float32), max(1, int(round(50 / res))))
+        if a.variant in "CF":
+            Ta = Ta + K_LST * lst_anom - DT_WATER * uniform_filter(water.astype(np.float32), max(1, int(round(50 / res))))
+        else:   # X: LST anomaly only as warming, weighted with the sealed/built share within 50 m
+            ks = max(1, int(round(100 / res)) | 1)
+            fseal = uniform_filter(((cls == 1) | (cls == 5) | (cls == 9)).astype(np.float32), ks)
+            Ta = Ta + cfg["k_lst"] * np.maximum(lst_anom, 0) * fseal
+    if a.variant == "X" and cfg["water"]:
+        Ta = Ta - cfg["dt_water"] * uniform_filter(water.astype(np.float32), max(1, int(round(50 / res))))
     dTa_evap = np.zeros_like(Ta)
     if a.variant in "EF":
         k20, k150 = max(1, int(round(40 / res)) | 1), max(1, int(round(300 / res)) | 1)
         dTa_evap = -a.evap_scale * (EVAP_LOCAL * uniform_filter(fv, k20) + EVAP_NBH * uniform_filter(fv, k150))
         Ta = Ta + dTa_evap
+    d_in = d_out = logA = np.zeros_like(Ta)
+    if a.variant == "X":
+        cool, d_in, d_out, logA = patch_cooling(tree, bush, res, cfg, sc.get("wind_dir"))
+        dTa_evap = -cool; Ta = Ta + dTa_evap
     TaK = Ta + 273.15
 
     # radiation -> Tmrt  (same scheme as pet_model.py)
     beta = math.radians(sun["elev"]); I, D = sun["I"], sun["D"]
     params = GROUND if a.variant == "A" else GROUND_B
-    alb = np.full((h, w), params["paved"][0], np.float32); emi = np.full((h, w), params["paved"][1], np.float32)
-    dTg = np.zeros((h, w), np.float32)
-    for kcls, name in [(1, "paved"), (2, "grass"), (3, "water"), (4, "grass"), (5, "rail"), (6, "grass")]:
-        if name not in params:
-            continue
-        al, em, tgk, tst, tmax = params[name]
-        ph = math.sin(math.pi / 2 * (14.0 - sun["sunrise_local"]) / (tmax - sun["sunrise_local"]))
-        m = cls == kcls; alb[m] = al; emi[m] = em; dTg[m] = max(tgk * sun["altmax"] + tst, 0) * max(ph, 0)
-    Tg = TaK + dTg * sun_g
-    phw = math.sin(math.pi / 2 * (14.0 - sun["sunrise_local"]) / (WALL["TmaxLST"] - sun["sunrise_local"]))
-    TwK = TaK + 0.5 * max(WALL["TgK"] * sun["altmax"] + WALL["Tstart"], 0) * phw
-    f_bld = 1 - svf_b; f_veg = np.clip(svf_b - svf, 0, 1)
-    K_wall = f_bld * WALL["albedo"] * (D * 0.5 + 0.25 * I * math.cos(beta))
-    Kdown = D * svf + K_wall
-    Kup = alb * (I * math.sin(beta) * sun_g + D * svf + K_wall)
-    Klat = 0.5 * (D * svf + K_wall) + 0.5 * Kup
-    Ldown = svf * sc["Lsky"] + f_bld * WALL["emis"] * SIGMA * TwK**4 + f_veg * 0.98 * SIGMA * TaK**4
-    Lup = emi * SIGMA * Tg**4 + (1 - emi) * Ldown
-    Llat = 0.5 * Ldown + 0.5 * Lup
-    fp = 0.308 * math.cos(beta * (1 - sun["elev"] ** 2 / 48402.0))
-    Sstr = AK * (0.06 * (Kdown + Kup) + 0.88 * Klat) + EP * (0.06 * (Ldown + Lup) + 0.88 * Llat) + AK * fp * I * sun_p
-    Tmrt = (Sstr / (EP * SIGMA)) ** 0.25 - 273.15
+
+    def tmrt_state(cls, sun_g, sun_p, svf):
+        alb = np.full((h, w), params["paved"][0], np.float32); emi = np.full((h, w), params["paved"][1], np.float32)
+        dTg = np.zeros((h, w), np.float32)
+        for kcls, name in [(1, "paved"), (2, "grass"), (3, "water"), (4, "grass"), (5, "rail"), (6, "grass")]:
+            if name not in params:
+                continue
+            al, em, tgk, tst, tmax = params[name]
+            ph = math.sin(math.pi / 2 * (14.0 - sun["sunrise_local"]) / (tmax - sun["sunrise_local"]))
+            m = cls == kcls; alb[m] = al; emi[m] = em; dTg[m] = max(tgk * sun["altmax"] + tst, 0) * max(ph, 0)
+            if a.variant == "X":
+                dTg[m] *= cfg["lawn_dtg_scale"] if kcls in (2, 6) else cfg["sealed_dtg_scale"] if kcls == 1 else 1.0
+        Tg = TaK + dTg * sun_g
+        phw = math.sin(math.pi / 2 * (14.0 - sun["sunrise_local"]) / (WALL["TmaxLST"] - sun["sunrise_local"]))
+        TwK = TaK + 0.5 * max(WALL["TgK"] * sun["altmax"] + WALL["Tstart"], 0) * phw
+        f_bld = 1 - svf_b; f_veg = np.clip(svf_b - svf, 0, 1)
+        K_wall = f_bld * WALL["albedo"] * (D * 0.5 + 0.25 * I * math.cos(beta))
+        Kdown = D * svf + K_wall
+        Kup = alb * (I * math.sin(beta) * sun_g + D * svf + K_wall)
+        Klat = 0.5 * (D * svf + K_wall) + 0.5 * Kup
+        Ldown = svf * sc["Lsky"] + f_bld * WALL["emis"] * SIGMA * TwK**4 + f_veg * 0.98 * SIGMA * TaK**4
+        Lup = emi * SIGMA * Tg**4 + (1 - emi) * Ldown
+        Llat = 0.5 * Ldown + 0.5 * Lup
+        fp = 0.308 * math.cos(beta * (1 - sun["elev"] ** 2 / 48402.0))
+        Sstr = AK * (0.06 * (Kdown + Kup) + 0.88 * Klat) + EP * (0.06 * (Ldown + Lup) + 0.88 * Llat) + AK * fp * I * sun_p
+        Tmrt = (Sstr / (EP * SIGMA)) ** 0.25 - 273.15
+        return Tmrt, dTg
+
+    Tmrt, dTg = tmrt_state(cls, sun_g, sun_p, svf)
+    mix = a.variant == "X" and cfg["subgrid_mix"]
+    if mix:
+        ccov = np.where(building | water, 0.0, np.clip(lcov, 0, 1)).astype(np.float32)
+        under = np.where((ndvi >= 0.45) & (ndsm < 2), 2, 1).astype(np.uint8)
+        cls_g = cls.copy(); cls_g[tree] = under[tree]
+        Tmrt_g, _ = tmrt_state(cls_g, sb * np.where(sv0, 1.0, TAU), sbp * np.where(svp0, 1.0, TAU),
+                               svf_bv0 + TAU * (svf_b - svf_bv0))
+        cls_s = cls.copy(); cls_s[~building & ~water] = 4
+        Tmrt_s, _ = tmrt_state(cls_s, sb * TAU, sbp * TAU, TAU * svf_b)
 
     # wind 1.1 m
-    u_open = sc["u10"] * math.log(1.1 / 0.03) / math.log(10 / 0.03)
+    u_open = sc["u10"] * math.log(1.1 / 0.03) / math.log(10 / 0.03) * (cfg["wind_scale"] if a.variant == "X" else 1.0)
     oh = uniform_filter(np.where(obstacle | tree, np.where(tree, np.nan_to_num(Hv - z0), ndsm), 0).astype(np.float32),
                         max(1, int(round(100 / res))))
     v = u_open * np.sqrt(np.clip(svf_b, 0, 1)) / (1 + oh / 10.0)
+    v_open = np.clip(np.where(bush, v * 0.6, v), 0.5, 4.0).astype(np.float32)
     v[tree] *= 0.7; v[bush] *= 0.6; v = np.clip(v, 0.5, 4.0).astype(np.float32)
 
     # PET (LUT, exact MEMI values at nodes)
     ea = sc["ea_hpa"]; out_ok = ~building & ~nodata & np.isfinite(Ta) & np.isfinite(Tmrt) & np.isfinite(v)
     ta_n = np.linspace(np.nanmin(Ta[out_ok]) - 0.1, np.nanmax(Ta[out_ok]) + 0.1, 8)
-    tm_n = np.arange(math.floor(np.nanmin(Tmrt[out_ok])) - 1, math.ceil(np.nanmax(Tmrt[out_ok])) + 2, 1.0)
+    tm_all = np.concatenate([Tmrt[out_ok]] + ([Tmrt_g[out_ok], Tmrt_s[out_ok]] if mix else []))
+    tm_n = np.arange(math.floor(np.nanmin(tm_all)) - 1, math.ceil(np.nanmax(tm_all)) + 2, 1.0)
     v_n = np.array([0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0])
     TA, TM, V = np.meshgrid(ta_n, tm_n, v_n, indexing="ij")
     RH = np.clip(100 * ea / (6.1078 * 10 ** (7.5 * TA / (237.3 + TA))), 1, 100)
@@ -190,6 +276,13 @@ def main():
     ip = RegularGridInterpolator((ta_n, tm_n, v_n), lut.reshape(TA.shape))
     PET = np.full((h, w), np.nan, np.float32)
     PET[out_ok] = ip(np.column_stack([Ta[out_ok], Tmrt[out_ok], v[out_ok]]))
+    if mix:
+        v_s = np.clip(v_open * 0.7, 0.5, 4.0)
+        P_g = ip(np.column_stack([Ta[out_ok], Tmrt_g[out_ok], v_open[out_ok]]))
+        P_s = ip(np.column_stack([Ta[out_ok], Tmrt_s[out_ok], v_s[out_ok]]))
+        cc_ = ccov[out_ok]
+        PET[out_ok] = cc_ * P_s + (1 - cc_) * P_g
+        Tmrt = np.where(out_ok, ccov * Tmrt_s + (1 - ccov) * Tmrt_g, Tmrt).astype(np.float32)
 
     # neighbourhood fractions (features for the learning step)
     F = {}
@@ -202,9 +295,12 @@ def main():
                         pet=PET, tmrt=Tmrt.astype(np.float32), ta=Ta.astype(np.float32), wind=v, svf_b=svf_b, svf=svf,
                         sun_p=sun_p.astype(np.float32), sun_g=sun_g.astype(np.float32), cls=cls, ndvi=ndvi, ndsm=ndsm,
                         vhm=vmax, lst=np.nan_to_num(lst, nan=np.nanmedian(lst)), lst_anom=lst_anom, elev=dtm,
-                        bfrac=bfrac, fv=fv.astype(np.float32), dta_evap=dTa_evap.astype(np.float32), **F)
+                        bfrac=bfrac, fv=fv.astype(np.float32), dta_evap=dTa_evap.astype(np.float32),
+                        d_in=d_in, d_out=d_out, logA=logA, dTg=dTg.astype(np.float32),
+                        d_water=np.minimum(__import__("scipy.ndimage", fromlist=["x"]).distance_transform_edt(~water) * res, 2000).astype(np.float32),
+                        **F)
     json.dump(dict(res=res, variant=a.variant, scenario=sc, sun=sun, K_LST=K_LST, DT_WATER=DT_WATER,
-                   EVAP_LOCAL=EVAP_LOCAL, EVAP_NBH=EVAP_NBH, BUSH_W=BUSH_W, evap_scale=a.evap_scale,
+                   EVAP_LOCAL=EVAP_LOCAL, EVAP_NBH=EVAP_NBH, BUSH_W=BUSH_W, evap_scale=a.evap_scale, cfg=cfg if a.variant == "X" else None,
                    dTa_evap_pct=np.nanpercentile(dTa_evap, [1, 50, 99]).round(2).tolist()),
               open(a.out / f"meta_{int(res)}m_{a.variant}{a.tag}.json", "w"), indent=1)
     log("PET pct", np.nanpercentile(PET, [1, 25, 50, 75, 99]).round(1))
