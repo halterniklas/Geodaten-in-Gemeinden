@@ -1,0 +1,20 @@
+{
+ "original": "daten/raster_roh/pet_roh_zh_5m.tif",
+ "rekonstruktion": "daten/raster_kantone/pet_zh_5m.tif",
+ "zellen_original": 68118871,
+ "zellen_rekonstruktion": 66408536,
+ "zellen_beide": 66408536,
+ "nur_original": 1710335,
+ "nur_rekonstruktion": 0,
+ "bias": 0.009801801294088364,
+ "mae": 0.4855169951915741,
+ "rmse": 0.9240508079528809,
+ "anteil_le_0_5": 0.8376863630904317,
+ "anteil_le_1": 0.8935443178569694,
+ "anteil_gt_2": 0.05476964587805399,
+ "r": 0.9906131136439887,
+ "k001_klassen_gleich": 0.7484039250616819,
+ "k001_klassen_pm1": 0.9715614420411256,
+ "original_mean": 32.34157180786133,
+ "rekonstruktion_mean": 32.35137939453125
+}

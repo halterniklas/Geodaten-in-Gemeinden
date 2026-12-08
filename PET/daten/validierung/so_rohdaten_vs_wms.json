@@ -1,0 +1,20 @@
+{
+ "original": "/tmp/claude-0/s/161501500736/scratchpad/dl/so/so_pet.tif",
+ "rekonstruktion": "daten/raster_kantone/pet_so_10m.tif",
+ "zellen_original": 11218017,
+ "zellen_rekonstruktion": 7733263,
+ "zellen_beide": 7732981,
+ "nur_original": 3485036,
+ "nur_rekonstruktion": 282,
+ "bias": 0.000319841259624809,
+ "mae": 0.40732771158218384,
+ "rmse": 0.8391013741493225,
+ "anteil_le_0_5": 0.8242384146553574,
+ "anteil_le_1": 0.8950155185949635,
+ "anteil_gt_2": 0.048796059372187776,
+ "r": 0.987973055129392,
+ "k001_klassen_gleich": 0.8476891382508246,
+ "k001_klassen_pm1": 0.9759970960745927,
+ "original_mean": 30.100563049316406,
+ "rekonstruktion_mean": 30.10088539123535
+}
