@@ -12,7 +12,7 @@ import os, zipfile, urllib.request
 from qgis.core import QgsProject, QgsRasterLayer, QgsVectorLayer
 from qgis.PyQt.QtWidgets import QApplication
 
-BASIS = "https://raw.githubusercontent.com/halterniklas/Geodaten-in-Gemeinden/claude/sweet-turing-ohbjti/PET"
+BASIS = "https://raw.githubusercontent.com/halterniklas/Geodaten-in-Gemeinden/refs/heads/claude/sweet-turing-ohbjti/PET"
 ZIEL = os.path.join(os.path.expanduser("~"), "PET_Schweiz")
 UPDATE = False
 NUR_WERTE = True

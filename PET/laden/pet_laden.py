@@ -3,9 +3,10 @@
 Laedt alle PET-Raster (GeoTIFF) und die GDB nach ~/PET_Schweiz. Mit GPKG = True wird zusaetzlich lokal
 eine GeoPackage-Datei mit allen Werterastern + Vektorlayern geschrieben (eine Datei, wie eine GDB).
 """
-import os, zipfile, requests, rasterio, geopandas as gpd
+import os, zipfile, requests, rasterio, pyogrio, geopandas as gpd
+from rasterio.shutil import copy as rio_copy
 
-BASIS = "https://raw.githubusercontent.com/halterniklas/Geodaten-in-Gemeinden/claude/sweet-turing-ohbjti/PET"
+BASIS = "https://raw.githubusercontent.com/halterniklas/Geodaten-in-Gemeinden/refs/heads/claude/sweet-turing-ohbjti/PET"
 ZIEL = os.path.join(os.path.expanduser("~"), "PET_Schweiz")
 GPKG = False
 os.makedirs(os.path.join(ZIEL, "raster"), exist_ok=True)
@@ -38,11 +39,7 @@ with rasterio.open(werte["pet_zh_5m"]) as r:                      # Werte in deg
 if GPKG:
     out = os.path.join(ZIEL, "PET_Schweiz.gpkg")
     for lyr in ["PET_Kantone_Status", "PET_Datenabdeckung", "PET_Datensaetze", "PET_Ueberlappung", "PET_K001_Legende"]:
-        gpd.read_file(gdb, layer=lyr).to_file(out, layer=lyr, driver="GPKG")
+        pyogrio.write_dataframe(pyogrio.read_dataframe(gdb, layer=lyr), out, layer=lyr, driver="GPKG")
     for name, tif in werte.items():
-        with rasterio.open(tif) as src:
-            prof = src.profile | dict(driver="GPKG", RASTER_TABLE=name, APPEND_SUBDATASET="YES", TILE_FORMAT="TIFF")
-            prof.pop("compress", None); prof.pop("tiled", None); prof.pop("blockxsize", None); prof.pop("blockysize", None)
-            with rasterio.open(out, "w", **prof) as dst:
-                dst.write(src.read())
-    print("GeoPackage:", out)
+        rio_copy(tif, out, driver="GPKG", RASTER_TABLE=name.upper(), APPEND_SUBDATASET="YES", TILE_FORMAT="TIFF")
+    print("GeoPackage:", out, "(Rastertabellen in Grossbuchstaben, z. B. PET_ZH_5M)")

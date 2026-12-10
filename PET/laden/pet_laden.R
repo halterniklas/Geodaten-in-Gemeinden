@@ -2,7 +2,7 @@
 # install.packages(c("terra", "sf"))
 library(terra); library(sf)
 
-basis <- "https://raw.githubusercontent.com/halterniklas/Geodaten-in-Gemeinden/claude/sweet-turing-ohbjti/PET"
+basis <- "https://raw.githubusercontent.com/halterniklas/Geodaten-in-Gemeinden/refs/heads/claude/sweet-turing-ohbjti/PET"
 ziel  <- file.path(path.expand("~"), "PET_Schweiz")
 dir.create(file.path(ziel, "raster"), recursive = TRUE, showWarnings = FALSE)
 options(timeout = 3600)
