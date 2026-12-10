@@ -1,60 +1,63 @@
 """
-PET Schweiz in QGIS laden – automatisch von GitHub.
+PET Schweiz in QGIS laden - automatisch von GitHub.
 
-Verwendung: QGIS > Erweiterungen > Python-Konsole > Editor anzeigen > diese Datei oeffnen > Ausfuehren (gruenes Dreieck).
+Verwendung: QGIS > Erweiterungen > Python-Konsole > "Editor anzeigen" > diese Datei oeffnen > Ausfuehren (gruenes Dreieck).
 
-Das Skript laedt beim ersten Mal PET_Schweiz.gpkg (alle PET-Raster + Vektorlayer, ca. 0.6 GB) aus dem
-GitHub-Release in den Ordner ZIEL herunter und fuegt alle Layer in einer Gruppe "PET Schweiz" ins Projekt ein.
-Die Raster werden mit den K001-Klassenfarben (KGK-Darstellungsmodell) eingefaerbt.
-Bei weiteren Aufrufen wird die lokale Datei verwendet (UPDATE = True erzwingt neuen Download).
+Beim ersten Lauf werden alle PET-Raster (GeoTIFF, ca. 0.5 GB) und die GDB (Status, Abdeckung, Tabellen)
+direkt aus dem GitHub-Repository nach ZIEL heruntergeladen; danach wird nur noch lokal geladen.
+Alle Layer kommen in die Gruppe "PET Schweiz", die Werteraster mit den K001-Klassenfarben.
+UPDATE = True erzwingt einen neuen Download. NUR_WERTE = False laedt zusaetzlich die K001-Klassenraster.
 """
-import os, sqlite3, urllib.request
+import os, zipfile, urllib.request
 from qgis.core import QgsProject, QgsRasterLayer, QgsVectorLayer
 from qgis.PyQt.QtWidgets import QApplication
 
-RELEASE = "https://github.com/halterniklas/Geodaten-in-Gemeinden/releases/download/pet-2026-12-10"
+BASIS = "https://raw.githubusercontent.com/halterniklas/Geodaten-in-Gemeinden/claude/sweet-turing-ohbjti/PET"
 ZIEL = os.path.join(os.path.expanduser("~"), "PET_Schweiz")
 UPDATE = False
+NUR_WERTE = True
 
-os.makedirs(ZIEL, exist_ok=True)
-gpkg = os.path.join(ZIEL, "PET_Schweiz.gpkg")
-qml = os.path.join(ZIEL, "pet_k001.qml")
-
-
-def hole(url, dst):
-    print("Lade", url)
-    def fortschritt(n, bs, total):
-        if total > 0 and n % 200 == 0:
-            print(f"  {min(100, n * bs * 100 // total)} %"); QApplication.processEvents()
-    tmp = dst + ".part"
-    urllib.request.urlretrieve(url, tmp, fortschritt)
-    os.replace(tmp, dst)
+os.makedirs(os.path.join(ZIEL, "raster"), exist_ok=True)
 
 
-if UPDATE or not os.path.exists(gpkg):
-    hole(RELEASE + "/PET_Schweiz.gpkg", gpkg)
-if UPDATE or not os.path.exists(qml):
-    hole(RELEASE + "/pet_k001.qml", qml)
+def hole(rel, dst=None):
+    dst = dst or os.path.join(ZIEL, rel.replace("/", os.sep))
+    if UPDATE or not os.path.exists(dst):
+        print("Lade", rel); QApplication.processEvents()
+        urllib.request.urlretrieve(BASIS + "/" + rel, dst + ".part")
+        os.replace(dst + ".part", dst)
+    return dst
 
-con = sqlite3.connect(gpkg)
-inhalt = con.execute("select table_name, data_type from gpkg_contents order by data_type desc, table_name").fetchall()
-con.close()
+
+liste = urllib.request.urlopen(BASIS + "/raster/dateien.txt").read().decode().split()
+tifs = [hole("raster/" + f) for f in liste]
+qml = hole("qgis/pet_k001.qml", os.path.join(ZIEL, "pet_k001.qml"))
+gdbzip = hole("PET_Schweiz.gdb.zip")
+gdb = os.path.join(ZIEL, "PET_Schweiz.gdb")
+if UPDATE or not os.path.isdir(gdb):
+    zipfile.ZipFile(gdbzip).extractall(ZIEL)
 
 projekt = QgsProject.instance()
 gruppe = projekt.layerTreeRoot().insertGroup(0, "PET Schweiz")
-g_vek, g_ras = gruppe.addGroup("Status und Tabellen"), gruppe.addGroup("PET-Raster (degC, 14 Uhr)")
-for name, typ in inhalt:
-    if typ == "2d-gridded-coverage" or typ == "tiles":
-        lyr = QgsRasterLayer(f"GPKG:{gpkg}:{name}", name, "gdal")
-        if lyr.isValid() and not name.endswith("_klassen"):
-            lyr.loadNamedStyle(qml)
-        tgt = g_ras
-    else:
-        lyr = QgsVectorLayer(f"{gpkg}|layername={name}", name, "ogr")
-        tgt = g_vek
+g_vek = gruppe.addGroup("Status und Tabellen")
+g_ras = gruppe.addGroup("PET-Raster (degC, 14 Uhr)")
+g_kla = None if NUR_WERTE else gruppe.addGroup("K001-Klassen")
+
+for name in ["PET_Kantone_Status", "PET_Datenabdeckung", "PET_Datensaetze", "PET_Ueberlappung", "PET_K001_Legende"]:
+    lyr = QgsVectorLayer(f"{gdb}|layername={name}", name, "ogr")
     if lyr.isValid():
-        projekt.addMapLayer(lyr, False)
-        tgt.addLayer(lyr)
-    else:
-        print("Konnte nicht laden:", name)
-print("Fertig:", len(inhalt), "Layer aus", gpkg)
+        projekt.addMapLayer(lyr, False); g_vek.addLayer(lyr)
+
+for tif in tifs:
+    name = os.path.splitext(os.path.basename(tif))[0]
+    klasse = name.startswith("pet_k001_") or name.endswith("_klassen")
+    if klasse and NUR_WERTE and not name.endswith("_klassen"):
+        continue
+    lyr = QgsRasterLayer(tif, name, "gdal")
+    if not lyr.isValid():
+        print("Konnte nicht laden:", name); continue
+    if not klasse:
+        lyr.loadNamedStyle(qml)
+    projekt.addMapLayer(lyr, False)
+    (g_kla if (klasse and g_kla) else g_ras).addLayer(lyr)
+print("Fertig. Daten in", ZIEL)
