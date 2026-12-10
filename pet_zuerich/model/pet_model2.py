@@ -49,7 +49,12 @@ EVAP_LOCAL, EVAP_NBH, BUSH_W = 1.0, 1.5, 0.5
 DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_small=500.0, A_large=8e4, L_in=30.0,
                    Lout_k=0.3, Lout_min=15.0, Lout_max=100.0, bush_w=0.5, downwind=False, upwind_factor=0.3,
                    water=False, dt_water=2.0, lst_sealed=False, k_lst=0.30, lawn_dtg_scale=1.0, sealed_dtg_scale=1.0,
-                   subgrid_mix=False, tau_veg=0.03, wind_scale=1.0)
+                   subgrid_mix=False, tau_veg=0.03, wind_scale=1.0, ta_offset=0.0, lapse=0.0065)
+# ta_offset: shift of the scenario air temperature [K] (the reference model's "typical clear calm summer day" need not
+#            equal the station median of the selected days); 0 for every Zurich variant.
+# lapse: vertical air-temperature gradient used to move the station Ta to the cell height [K/m] (standard 0.0065; at
+#        14 h on calm sunny days 2 m air over sunlit slopes is warmed by the ground, so the effective gradient along
+#        the terrain is often smaller).
 # tau_veg: shortwave transmissivity of tree crowns (SOLWEIG default 0.03; measured 0.02-0.10 for urban broadleaf
 #          crowns in full leaf). wind_scale: attenuation of the open-field (station) wind at 1.1 m by urban
 #          roughness beyond the sky-view/obstacle reduction (pedestrian/rural wind ratios 0.2-0.6 are typical).
@@ -185,7 +190,7 @@ def main():
     sun_g = sb * np.where(sv, 1.0, TAU); sun_p = sbp * np.where(svp, 1.0, TAU)
 
     # air temperature
-    Ta = (sc["ta"] - 0.0065 * (z0 - alt)).astype(np.float32)
+    Ta = (sc["ta"] + (cfg["ta_offset"] if a.variant == "X" else 0.0) - (cfg["lapse"] if a.variant == "X" else 0.0065) * (z0 - alt)).astype(np.float32)
     lst_anom = np.zeros_like(Ta)
     if a.variant in "CF" or (a.variant == "X" and cfg["lst_sealed"]):
         k = max(1, int(round(150 / res)))
@@ -193,7 +198,18 @@ def main():
         lst_s = uniform_filter(lst_f, k) / np.maximum(uniform_filter(m, k), 1e-3)
         lst_s[uniform_filter(m, k) < 0.2] = np.nan
         c, r = int((sx - tr[2]) / res), int((tr[5] - sy) / res)
-        ref = np.nanmean(lst_s[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3])
+        if 0 <= r < lst_s.shape[0] and 0 <= c < lst_s.shape[1]:
+            ref = np.nanmean(lst_s[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3])
+        else:   # station outside the model grid: 150 m mean of the national Landsat LST mosaic around the station
+            import rasterio
+            from rasterio.windows import from_bounds
+            from rasterio.warp import transform as wtr
+            with rasterio.open("/home/user/data/output/lst_jja_mean_30m.tif") as s_:
+                (ux,), (uy,) = wtr("EPSG:2056", s_.crs, [sx], [sy])
+                w_ = from_bounds(ux - 75, uy - 75, ux + 75, uy + 75, s_.transform).round_offsets().round_lengths()
+                v_ = s_.read(1, window=w_).astype(np.float32); v_[v_ == s_.nodata] = np.nan
+            ref = float(np.nanmean(v_))
+        log(f"LST at station {ref:.2f}")
         lst_anom = np.nan_to_num(lst_s - ref)
         if a.variant in "CF":
             Ta = Ta + K_LST * lst_anom - DT_WATER * uniform_filter(water.astype(np.float32), max(1, int(round(50 / res))))
