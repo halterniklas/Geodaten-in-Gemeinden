@@ -1,0 +1,45 @@
+{
+ "choice": "w5_8_L400__m_fc2.0_fl20_rd1.0_dm2.5_li15",
+ "cfg": {
+  "subgrid_mix": true,
+  "water": true,
+  "lst_sealed": true,
+  "dmax_large": 2.5,
+  "L_in": 15.0,
+  "tau_veg": 0.06,
+  "wind_scale": 1.0,
+  "lawn_dtg_scale": 1.4,
+  "fetch_cut": 2.0,
+  "fetch_L": 20.0,
+  "rail_dtg_scale": 1.0,
+  "wg_shore": 5.0,
+  "wg_amp": 8.0,
+  "wg_L": 400.0
+ },
+ "ranks": {
+  "w5_8_L400__m_fc2.0_fl20_rd1.0_dm2.5_li15": [
+   0,
+   0
+  ],
+  "c_w5_8_L400__m_fc2.0_fl20_rd1.0_dm2.5_li15": [
+   1,
+   1
+  ],
+  "c_w5_8_L400__m_fc2.0_fl10_rd1.0_dm2.5_li15": [
+   2,
+   2
+  ],
+  "w4_7_L400__m_fc2.0_fl20_rd1.0_dm2.5_li15": [
+   3,
+   3
+  ],
+  "c_w4_7_L400__m_fc2.0_fl20_rd1.0_dm2.5_li15": [
+   4,
+   4
+  ],
+  "E6": [
+   5,
+   5
+  ]
+ }
+}

@@ -49,7 +49,17 @@ EVAP_LOCAL, EVAP_NBH, BUSH_W = 1.0, 1.5, 0.5
 DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_small=500.0, A_large=8e4, L_in=30.0,
                    Lout_k=0.3, Lout_min=15.0, Lout_max=100.0, bush_w=0.5, downwind=False, upwind_factor=0.3,
                    water=False, dt_water=2.0, lst_sealed=False, k_lst=0.30, lawn_dtg_scale=1.0, sealed_dtg_scale=1.0,
-                   subgrid_mix=False, tau_veg=0.03, wind_scale=1.0, ta_offset=0.0, lapse=0.0065)
+                   subgrid_mix=False, tau_veg=0.03, wind_scale=1.0, ta_offset=0.0, lapse=0.0065,
+                   wg_shore=0.0, wg_amp=0.0, wg_L=300.0, fetch_cut=0.0, fetch_L=30.0, rail_dtg_scale=1.0)
+# E7 gradient terms (all 0 / 1 by default, so E1-E6 are unchanged), motivated by the within-patch gradients of the
+# canton maps (pet_joint/gradient_tests.py):
+#   water:  Ta += -wg_shore + wg_amp * (1 - exp(-d_shore / wg_L))  on water cells (d_shore = distance from the shore).
+#           The canton map is ~5 K cooler than E6 at shores and narrow rivers and ~3 K warmer in the middle of the lake;
+#           the mechanism is not identifiable from the map, so the term is empirical with a free sign.
+#   fetch:  Ta -= fetch_cut * (1 - exp(-d_green / fetch_L))  on sealed/open and track cells (d_green = distance to the
+#           nearest vegetation/water). E6 heats the interior of large sealed areas more steeply than the canton map
+#           (horizontal mixing of the air, which a point model lacks, flattens the gradient).
+#   rail_dtg_scale: ground heating of track ballast relative to the default (E6 tracks ~2 K warmer than the canton).
 # ta_offset: shift of the scenario air temperature [K] (the reference model's "typical clear calm summer day" need not
 #            equal the station median of the selected days); 0 for every Zurich variant.
 # lapse: vertical air-temperature gradient used to move the station Ta to the cell height [K/m] (standard 0.0065; at
@@ -219,6 +229,15 @@ def main():
             Ta = Ta + cfg["k_lst"] * np.maximum(lst_anom, 0) * fseal
     if a.variant == "X" and cfg["water"]:
         Ta = Ta - cfg["dt_water"] * uniform_filter(water.astype(np.float32), max(1, int(round(50 / res))))
+    if a.variant == "X" and (cfg["wg_shore"] or cfg["wg_amp"]):
+        from scipy.ndimage import distance_transform_edt as _edt
+        dsh = _edt(water) * res
+        Ta = np.where(water, Ta - cfg["wg_shore"] + cfg["wg_amp"] * (1 - np.exp(-dsh / cfg["wg_L"])), Ta).astype(np.float32)
+    if a.variant == "X" and cfg["fetch_cut"]:
+        from scipy.ndimage import distance_transform_edt as _edt
+        sealed_ = (cls == 1) | (cls == 5)
+        dgr = _edt(~(np.isin(cls, [2, 3, 4, 6]))) * res
+        Ta = np.where(sealed_, Ta - cfg["fetch_cut"] * (1 - np.exp(-dgr / cfg["fetch_L"])), Ta).astype(np.float32)
     dTa_evap = np.zeros_like(Ta)
     if a.variant in "EF":
         k20, k150 = max(1, int(round(40 / res)) | 1), max(1, int(round(300 / res)) | 1)
@@ -244,7 +263,7 @@ def main():
             ph = math.sin(math.pi / 2 * (14.0 - sun["sunrise_local"]) / (tmax - sun["sunrise_local"]))
             m = cls == kcls; alb[m] = al; emi[m] = em; dTg[m] = max(tgk * sun["altmax"] + tst, 0) * max(ph, 0)
             if a.variant == "X":
-                dTg[m] *= cfg["lawn_dtg_scale"] if kcls in (2, 6) else cfg["sealed_dtg_scale"] if kcls == 1 else 1.0
+                dTg[m] *= cfg["lawn_dtg_scale"] if kcls in (2, 6) else cfg["sealed_dtg_scale"] if kcls == 1 else cfg["rail_dtg_scale"] if kcls == 5 else 1.0
         Tg = TaK + dTg * sun_g
         phw = math.sin(math.pi / 2 * (14.0 - sun["sunrise_local"]) / (WALL["TmaxLST"] - sun["sunrise_local"]))
         TwK = TaK + 0.5 * max(WALL["TgK"] * sun["altmax"] + WALL["Tstart"], 0) * phw
