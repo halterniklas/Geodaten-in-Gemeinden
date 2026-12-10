@@ -18,6 +18,10 @@ Sommertag) in **`PET_Schweiz.gdb`**, mit Verfügbarkeits-, Methoden- und Verglei
   **kein schweizweiter PET-Layer** zusammengeführt.
 - Die Kantonslayer liegen einheitlich aufbereitet nebeneinander: LV95, °C, NoData 9999, K001-Symbolisierung.
 
+**Download nur der GDB:** [`PET_Schweiz.gdb.zip`](PET_Schweiz.gdb.zip) öffnen und rechts oben auf
+„Download raw file“ klicken (ca. 1 MB, nur Vektorlayer und Tabellen). Einzelne Raster lassen sich gleich
+aus [`raster/`](raster/) herunterladen und mit `scripts/arcpy_raster_in_gdb.py` in die GDB übernehmen.
+
 ![Übersicht](uebersicht_pet_kantone.png)
 
 ## 1. Übersicht der Kantone in 5 Kategorien

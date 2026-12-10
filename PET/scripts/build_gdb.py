@@ -141,3 +141,10 @@ leg = pd.DataFrame([dict(klasse=i + 1, bezeichnung=k[0] + " degC", obergrenze=(k
                          r=k[2][0], g=k[2][1], b=k[2][2]) for i, k in enumerate(K001)])
 pyogrio.write_dataframe(leg, gdb, layer="PET_K001_Legende", driver="OpenFileGDB")
 print("GDB:", gdb, pyogrio.list_layers(gdb))
+
+# GDB zusaetzlich als einzelne ZIP-Datei (einzeln von GitHub herunterladbar)
+import zipfile
+with zipfile.ZipFile(gdb + ".zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(os.listdir(gdb)):
+        z.write(os.path.join(gdb, f), os.path.join(os.path.basename(gdb), f))
+print("ZIP:", gdb + ".zip")
