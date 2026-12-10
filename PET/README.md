@@ -18,9 +18,33 @@ Sommertag) in **`PET_Schweiz.gdb`**, mit Verfügbarkeits-, Methoden- und Verglei
   **kein schweizweiter PET-Layer** zusammengeführt.
 - Die Kantonslayer liegen einheitlich aufbereitet nebeneinander: LV95, °C, NoData 9999, K001-Symbolisierung.
 
-**Download nur der GDB:** [`PET_Schweiz.gdb.zip`](PET_Schweiz.gdb.zip) öffnen und rechts oben auf
-„Download raw file“ klicken (ca. 1 MB, nur Vektorlayer und Tabellen). Einzelne Raster lassen sich gleich
-aus [`raster/`](raster/) herunterladen und mit `scripts/arcpy_raster_in_gdb.py` in die GDB übernehmen.
+## Download und automatisches Laden (QGIS, R, Python)
+
+Alles in einer Datei, ohne ArcGIS: **GitHub-Release
+[`pet-2026-12-10`](https://github.com/halterniklas/Geodaten-in-Gemeinden/releases/tag/pet-2026-12-10)**
+
+| Datei | Inhalt |
+|---|---|
+| [`PET_Schweiz.gpkg`](https://github.com/halterniklas/Geodaten-in-Gemeinden/releases/download/pet-2026-12-10/PET_Schweiz.gpkg) (0.6 GB) | **alle PET-Raster** (Float32, °C, NoData 9999, mit Übersichtsstufen) **und** alle Vektorlayer/Tabellen in einer GeoPackage-Datei. Öffnet direkt in QGIS, R (terra/sf), Python, ArcGIS |
+| [`PET_Schweiz_raster.zip`](https://github.com/halterniklas/Geodaten-in-Gemeinden/releases/download/pet-2026-12-10/PET_Schweiz_raster.zip) (0.5 GB) | alle GeoTIFFs (Werte + K001-Klassen) + `PET_Schweiz.gdb` + QGIS-Stil |
+| [`pet_k001.qml`](https://github.com/halterniklas/Geodaten-in-Gemeinden/releases/download/pet-2026-12-10/pet_k001.qml) | QGIS-Stil mit den K001-Klassenfarben |
+
+Warum GeoPackage statt File-GDB für die Raster: Raster in einer File-GDB kann nur Esri-Software schreiben
+(GDAL: „only vector datasets supported“, die Esri-FileGDB-API kann ebenfalls keine Raster). Die
+GeoPackage-Datei ist das offene Gegenstück: eine Datei, alle Layer und alle Raster, verlustfrei
+(zellgenau identisch mit den GeoTIFFs geprüft).
+
+**Automatisch laden** (lädt beim ersten Mal herunter nach `~/PET_Schweiz/`, danach lokal):
+
+- QGIS: Python-Konsole > Editor > [`laden/qgis_pet_laden.py`](laden/qgis_pet_laden.py) öffnen > Ausführen.
+  Alle Layer kommen in die Gruppe „PET Schweiz“, die Raster gleich mit K001-Farben.
+- R: [`laden/pet_laden.R`](laden/pet_laden.R) (terra, sf)
+- Python: [`laden/pet_laden.py`](laden/pet_laden.py) (rasterio, geopandas)
+
+Ohne Download direkt aus dem Netz lesen (GDAL/QGIS, z. B. „Rasterlayer hinzufügen“ > Protokoll HTTP):
+`/vsizip//vsicurl/https://github.com/halterniklas/Geodaten-in-Gemeinden/releases/download/pet-2026-12-10/PET_Schweiz_raster.zip/PET/raster/pet_zh_5m.tif`
+
+Neu erzeugen: `bash scripts/build_gpkg.sh` (nach `build_gdb.py`).
 
 ![Übersicht](uebersicht_pet_kantone.png)
 
