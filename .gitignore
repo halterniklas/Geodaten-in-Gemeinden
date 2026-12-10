@@ -1,1 +1,10 @@
 __pycache__/
+
+# Grosse Dateien gehören nach SharePoint (PET-Modell), siehe CLAUDE.md
+*.gpkg
+*.shp
+*.shx
+*.dbf
+*.tif
+*.tiff
+*.zip
