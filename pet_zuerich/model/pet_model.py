@@ -98,13 +98,20 @@ def scenario_from_station(csv_files, lat, lon, station_alt):
     # 14:00 CEST = 12:00 UTC (MeteoSwiss timestamps are UTC)
     w = d.between_time("11:50", "12:10"); s = s.join(w.groupby(w.index.date).mean())
     sel = s[(s.tmax >= 25) & (s.sun >= 0.95 * 480) & (s.wind <= 3.0)]
+    wind_max = 3.0
+    if len(sel) < 30:   # Alpine valley stations (e.g. Chur): regular afternoon valley wind; the calm-day criterion would
+        wind_max = 4.5   # keep only a few foehn days, so it is relaxed (ZH, BL, NE stations have > 150 days and are unchanged)
+        sel = s[(s.tmax >= 25) & (s.sun >= 0.95 * 480) & (s.wind <= wind_max)]
     med = sel.median(numeric_only=True)
+    if np.isnan(med.oli000z0):   # station without longwave measurement: clear-sky Brutsaert (1975) emissivity
+        TK = med.tre200s0 + 273.15
+        med["oli000z0"] = 1.24 * (med.pva200s0 / TK) ** (1 / 7) * 5.670374e-8 * TK ** 4
     doy = int(np.median([pd.Timestamp(x).dayofyear for x in sel.index]))
     wdir = None
     if wd is not None:   # circular mean wind direction (from) at 11:50-12:10 UTC on the selected days
         ww = wd.between_time("11:50", "12:10"); ww = ww[np.isin(ww.index.date, sel.index)].dropna()
         rad = np.radians(ww.values); wdir = float(np.degrees(np.arctan2(np.sin(rad).mean(), np.cos(rad).mean())) % 360)
-    return dict(n_days=int(len(sel)), first=str(sel.index.min()), last=str(sel.index.max()), doy=doy,
+    return dict(n_days=int(len(sel)), wind_max_criterion=wind_max, first=str(sel.index.min()), last=str(sel.index.max()), doy=doy,
                 ta=float(med.tre200s0), ea_hpa=float(med.pva200s0), rh=float(med.ure200s0),
                 u10=float(med.fkl010z0), G=float(med.gre000z0),
                 D_meas=None if np.isnan(med.ods000z0) else float(med.ods000z0),

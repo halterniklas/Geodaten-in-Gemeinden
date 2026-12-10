@@ -34,4 +34,29 @@ setx PET_MODELL_DIR "C:\Users\<Name>\<OneDrive-Ordner>\rag_datasets\PET-Modell"
 
 ## Cloud-Sessions (Claude Code im Browser/in der App)
 
-Cloud-Sessions sehen nur dieses GitHub-Repo, **nicht** SharePoint/OneDrive. Wenn eine Aufgabe die grossen Dateien braucht, den Benutzer bitten, die Session lokal auszuführen oder die benötigte Datei bereitzustellen.
+Cloud-Sessions sehen SharePoint/OneDrive **nicht als Ordner**, können aber über den **Microsoft-365-Connector**
+in den Ordner `PET-Modell` schreiben und daraus lesen (getestet am 10.12.2026).
+
+- Ordner finden: Tool `sharepoint_folder_search` mit Name `PET-Modell`. Es liefert `driveId` und die Ordner-`id`.
+  Die IDs und die Web-Adresse **nicht** ins Repo schreiben, weil das Repo öffentlich ist.
+- Unterordner anlegen: `sharepoint_create_folder`.
+- Dateien hochladen: `sharepoint_upload_file` mit `contentBase64` als **Dateiverweis**
+  `sha256:<SHA-256 der Datei>:<absoluter Pfad>`. Den Inhalt nie als Base64 abtippen.
+  - Grenze pro Datei etwa **7 MB** (in manchen Sessions bis 10 MB).
+  - Grössere Karten vorher in Kacheln unter 7 MB aufteilen (GeoTIFF, deflate, predictor 3).
+  - Getestet mit einem 5-MB-GeoTIFF.
+  - Der Dateiverweis klappt nur für Dateien **im Repo-Ordner** (z. B. `pet_pilot/export/`, von `.gitignore`
+    ausgeschlossen), nicht für Dateien unter `/home/user/data`. Vor dem Hochladen dorthin kopieren.
+- Lesen: `read_resource` mit der `file:///…`-URI aus der Suche.
+- Ist der Connector in einer Session nicht verfügbar: den Benutzer bitten, ihn unter
+  claude.ai → Einstellungen → Connectors zu verbinden und eine neue Session zu starten.
+
+Zwischendaten (Höhenmodelle, 2.5-m-Stapel) bleiben im Cloud-Container unter `/home/user/data`. Sie gehen verloren,
+wenn der Container endet, und lassen sich mit den Skripten im Repo jederzeit neu erzeugen.
+
+`PET_MODELL_DIR` gilt nur lokal. In Cloud-Sessions ersetzt der Connector diese Variable.
+
+## Stand des PET-Projekts
+
+Siehe `pet_pilot/README.md` (Pilot Schweiz, Dezember 2026) und `pet_pilot/NEXT_SESSION.md`
+(Ablauf und Start-Prompt für den nächsten Lauf).

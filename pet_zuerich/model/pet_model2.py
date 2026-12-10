@@ -50,7 +50,12 @@ DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_sma
                    Lout_k=0.3, Lout_min=15.0, Lout_max=100.0, bush_w=0.5, downwind=False, upwind_factor=0.3,
                    water=False, dt_water=2.0, lst_sealed=False, k_lst=0.30, lawn_dtg_scale=1.0, sealed_dtg_scale=1.0,
                    subgrid_mix=False, tau_veg=0.03, wind_scale=1.0, ta_offset=0.0, lapse=0.0065,
-                   wg_shore=0.0, wg_amp=0.0, wg_L=300.0, fetch_cut=0.0, fetch_L=30.0, rail_dtg_scale=1.0)
+                   wg_shore=0.0, wg_amp=0.0, wg_L=300.0, fetch_cut=0.0, fetch_L=30.0, rail_dtg_scale=1.0,
+                   ta_grid="")
+# ta_grid: optional GeoTIFF (LV95, ~1 km) of the air-temperature difference to the station on the scenario days from
+#          a gridded MeteoSwiss analysis (pet_pilot/make_tgrid.py). If set, Ta = station Ta + dT_grid (bilinear) and the
+#          lapse rate only corrects the height difference between the cell and its 1 km neighbourhood mean (the grid
+#          already contains the large-scale terrain); otherwise Ta = station Ta - lapse * (z - z_station).
 # E7 gradient terms (all 0 / 1 by default, so E1-E6 are unchanged), motivated by the within-patch gradients of the
 # canton maps (pet_joint/gradient_tests.py):
 #   water:  Ta += -wg_shore + wg_amp * (1 - exp(-d_shore / wg_L))  on water cells (d_shore = distance from the shore).
@@ -201,6 +206,16 @@ def main():
 
     # air temperature
     Ta = (sc["ta"] + (cfg["ta_offset"] if a.variant == "X" else 0.0) - (cfg["lapse"] if a.variant == "X" else 0.0065) * (z0 - alt)).astype(np.float32)
+    if a.variant == "X" and cfg["ta_grid"]:
+        import rasterio
+        from rasterio.warp import reproject as _rep, Resampling as _RS
+        dTg_ = np.full((h, w), np.nan, np.float32)
+        with rasterio.open(cfg["ta_grid"]) as s_:
+            _rep(rasterio.band(s_, 1), dTg_, dst_transform=rasterio.Affine(res, 0, tr[2], 0, -res, tr[5]), dst_crs="EPSG:2056",
+                 resampling=_RS.bilinear, dst_nodata=np.nan)
+        z1k = uniform_filter(z0, max(1, int(round(1000 / res)) | 1))
+        Ta = (sc["ta"] + cfg["ta_offset"] + np.nan_to_num(dTg_) - cfg["lapse"] * (z0 - z1k)).astype(np.float32)
+        log("ta_grid dT pct", np.nanpercentile(dTg_, [1, 50, 99]).round(2))
     lst_anom = np.zeros_like(Ta)
     if a.variant in "CF" or (a.variant == "X" and cfg["lst_sealed"]):
         k = max(1, int(round(150 / res)))
