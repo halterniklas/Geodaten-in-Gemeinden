@@ -1,4 +1,4 @@
-# PET – Physiologisch Äquivalente Temperatur, Schweiz (Stand 08.12.2026, 2. Runde)
+# PET – Physiologisch Äquivalente Temperatur, Schweiz (Stand 10.12.2026, 3. Runde)
 
 Sammlung aller öffentlich beziehbaren Geodaten zur PET (Wärmebelastung im Freien um 14 Uhr an einem
 Sommertag) in **`PET_Schweiz.gdb`**, mit Verfügbarkeits-, Methoden- und Vergleichsanalyse.
@@ -6,9 +6,11 @@ Sommertag) in **`PET_Schweiz.gdb`**, mit Verfügbarkeits-, Methoden- und Verglei
 **Kurzfazit:**
 
 - Es gibt keinen PET-Datensatz des Bundes.
-- **21 Kantone** sind jetzt mit Rasterwerten in der GDB. Das sind 18 Datensätze: Das St. Galler Modell
-  deckt SG, AR, AI und GL ab.
-- Neu gegenüber der 1. Runde: **SG, AR, AI, GL, TG, GE, NE**.
+- **23 Kantone** sind jetzt in der GDB, in 19 Datensätzen: Das St. Galler Modell deckt SG, AR, AI,
+  GL (86 %) und einen Teil von GR ab.
+- Neu gegenüber der 1. Runde: **SG, AR, AI, GL, TG, GE, NE**. In der 3. Runde dazugekommen: **BL** (nur
+  14 PET-Klassen) und der **GR-Teil** Chur, Landquart und Prättigau.
+- Keine PET-Geodaten gefunden: **VS** (erstellt, noch nicht publiziert), **TI** (ungeklärt), **JU** (keine).
 - Die kantonalen Modellierungen sind **nicht nach derselben Methode** erstellt (Modell, PET-Höhe, Auflösung,
   Referenzperiode, meteorologischer Antrieb).
 - An den Kantonsgrenzen springen die Werte um bis zu 9 °C.
@@ -23,7 +25,7 @@ Sommertag) in **`PET_Schweiz.gdb`**, mit Verfügbarkeits-, Methoden- und Verglei
 Diese Einstufung steht auch in der GDB (`PET_Kantone_Status`, Felder `kategorie`, `kategorie_nr`,
 `kategorie_beleg`) und als CSV in [`daten/uebersicht_kantone_kategorien.csv`](daten/uebersicht_kantone_kategorien.csv).
 
-### 1 – Geodaten vorhanden, in der GDB (21 Kantone)
+### 1 – Geodaten vorhanden, in der GDB (23 Kantone)
 
 | Kanton | Bezugsweg in die GDB | Auflösung | Modell | PET-Höhe |
 |---|---|---|---|---|
@@ -35,35 +37,35 @@ Diese Einstufung steht auch in der GDB (`PET_Kantone_Status`, Felder `kategorie`
 | **GL** | im SG-Datensatz, **nur ca. 86 %** der Kantonsfläche (Süden/Hochgebirge fehlt). GL ist Projektpartner; ein eigener GL-Dienst wurde nicht gefunden (geodienste.ch: ab 01.10.2027) | 10 m | PALM-4U, Meteotest | 1.2 m |
 | **TG** | WMS `ows.geo.tg.ch/geofy_access_proxy/klimakarten_tag_pet`, Werte per SLD rekonstruiert (0.5 °C). Der WCS liefert nur ein RGB-Klassenbild, GetFeatureInfo keine Werte | 10 m | unbekannt (Produktset und Legende wie SG/Meteotest; nicht belegt) | 1.2 m (Legende) |
 | **GE** | SITG Open Data, Cloud-Optimized GeoTIFF `ge.ch/sitg/geodata/SITG/COG-DATA/CLIMAT_PET_14H00_P0_2020.tif` (Rohwerte, Float32) | 10 m | FITNAH-3D, GEO-NET | 1.1 m |
+| **BL** | GeoView BL: Klimaanalyse > Klimaanalysekarten (2020) > Tag (14 Uhr) > „Humanbioklim. Situation PET-Index“. WMS `geowms.bl.ch` (Version 1.1.1), Layer `klima_analysekarten_2020_humanbioklimatische_situation_pet_index_tag_raster`. Auf dem Server liegt nur ein **vorgefärbtes Klassenbild**: nicht abfragbar, kein WCS, eigene SLD wirkt nur auf die Farbkanäle. Zellmittig abgefragt (Zellkanten x = …5 m, y = …0 m) liefert es genau die 14 Legendenfarben, Gebäude schwarz; 0 unbekannte Farben. **Es gibt deshalb nur Klassen** (>14–20, 20–22, 22–23, 23–24, 24–25, 25–27, **27–33**, 33–35, 35–37, 37–38, 38–39, 39–40, 40–41, 41–44 °C). In der GDB stehen die Klassenmitte (`pet_bl_10m.tif`) und das Original-Klassenraster (`pet_bl_10m_klassen.tif`). Stetige Werte allenfalls per GeoShop-Bestellung (`LH_Klimaanalysekarten_SHP`) | 10 m | FITNAH-3D, GEO-NET (sek.) | 2 m (sek.) |
+| **GR** (Teil) | im SG-Datensatz: Das Meteotest-Modellgebiet umfasst ca. 486 km² GR (Chur, Trimmis, Untervaz, Landquart, Bündner Herrschaft, Prättigau bis Luzein/Fideris, Tamins–Trin–Flims). GR ist Projektpartner. Der Raum Thusis/Domleschg/Ilanz der GR-Studie ist **nur als PDF** verfügbar. Laut Kanton werden die Karten „vorerst im PDF-Format“ bereitgestellt, die Einbindung ins Geoportal ist „längerfristig“ geplant | 10 m | PALM-4U, Meteotest | 1.2 m |
 | **NE** | WMS `sitn.ne.ch/services/wms`, Layer `cl201_p0_jour_pet`, Werte per SLD rekonstruiert (0.5 °C). Gegen GetFeatureInfo geprüft: MAE 0.13 °C, 100 % ≤ 0.5 °C. Rohdaten auch gratis als GeoTIFF im SITN-Geoshop (mit Bestellung) | 10 m | FITNAH-3D, GEO-NET | 1.1 m |
 
 GE und NE bieten auch Zukunftsperioden an (P1 2020–2049, P2 2045–2074, P3 2070–2099). In die GDB wurde
 nur P0 (1981–2010) übernommen, als Gegenstück zu „heute“ der anderen Kantone.
 
-### 2 – Kartenbild gefunden, aber kein Geodatenbezug (2 Kantone)
+### 2 – Kartenbild gefunden, aber kein Geodatenbezug
 
-| Kanton | Was es gibt | Warum nicht in der GDB |
-|---|---|---|
-| BL | Klimaanalyse 2020 und 2035 (FITNAH-3D, GEO-NET, 10 m, sek. 2 m). WMS `geowms.bl.ch`, Layer `klima_analysekarten_2020_humanbioklimatische_situation_pet_index_tag_raster` | Der WMS liefert nur das Kartenbild: Er ist nicht abfragbar (`LayerNotQueryable`), mit eigener SLD gibt er HTTP 500 zurück, und einen WCS gibt es nicht. Werte gibt es allenfalls per **GeoShop-Bestellung** (Produkt `LH_Klimaanalysekarten_SHP`, kostenlos; ob das PET-Raster enthalten ist, ist unbestätigt). geodienste.ch: ab 01.07.2027 |
-| GR | Klimaanalyse Chur und Kanton Graubünden (Meteotest, 16.11.2023; Chur, Rheintal Landquart–Ilanz–Thusis, vorderes Prättigau). Nur als PDF-Kartenserie auf klimawandel.gr.ch | Kein WMS-Layer, Download oder Shop-Produkt gefunden (map.geo.gr.ch geprüft). Rund 486 km² GR liegen am Rand des SG-Rasters, sind aber zugeschnitten (nicht offiziell GR). geodienste.ch: ab 01.01.2028 |
+Nach der 3. Runde gibt es hier keinen Kanton mehr. BL ist neu in Kategorie 1, allerdings nur mit Klassen.
+Bei GR liegt nur der Raum Thusis/Ilanz ausschliesslich als PDF vor (klimawandel.gr.ch, 11 Kartenserien).
 
 ### 3 – Verfügbarkeit geklärt, aber Daten nicht auffindbar (1 Kanton)
 
 | Kanton | Beleg |
 |---|---|
-| VS | Die Klimakartografie für 2035 und 2060 ist erstellt (Strategie „Umgang mit Klimarisiken“, Medienmitteilung 05.02.2026). Zitat: „Die Karten (Auflösung 10x10m) und Geodaten werden auf der Website des Staates verfügbar sein.“ Bisher nur Abbildungen im PDF, kein Layer. geodienste.ch: „Im Aufbau (erhältlich ab 01.07.2027)“ |
+| VS | Die Klimakartografie für 2035 und 2060 ist erstellt (Strategie „Umgang mit Klimarisiken“, Medienmitteilung 05.02.2026). Zitat: „Die Karten (Auflösung 10x10m) und Geodaten werden auf der Website des Staates verfügbar sein.“ Bisher nur Abbildungen im PDF, kein Layer. Geprüft ohne Treffer: Kartenliste geo.vs.ch, alle 35 ArcGIS-Dienste auf sit.vs.ch, Open-Data-Hub open-data-sitvalais (Suche „climat“, „PET“, „chaleur“, „canicule“), die Geodatenliste „Listing_Geodata_Internet“ (05/2026). geodienste.ch: „Im Aufbau (erhältlich ab 01.07.2027)“ |
 
 ### 4 – Verfügbarkeit ungeklärt (1 Kanton)
 
 | Kanton | Stand |
 |---|---|
-| TI | Keine modellierte PET-Karte gefunden: Der Themenkatalog von map.geo.ti.ch hat keinen PET- oder Hitze-Layer. Es gibt nur die Satelliten-Hitzeinselstudie DT/SUPSI 2023 (Oberflächentemperatur, keine PET-Modellierung). geodienste.ch führt TI als „Im Aufbau“ ohne Termin. Ob eine Modellierung läuft, ist offen |
+| TI | Keine modellierte PET-Karte gefunden: Der Themenkatalog von map.geo.ti.ch und die GetCapabilities aller WMS-Server (GR und TI zusammen 456) haben keinen PET- oder Hitze-Layer. Es gibt nur die Satelliten-Hitzeinselstudie DT/SUPSI 2023. Sie rechnet PET aus der Oberflächentemperatur um (`PET = 10.5 + 0.56·LST`, 70 m, Aufnahmen 12–18 Uhr). Das ist keine Modellierung, und die Karten liegen nur als Abbildungen im PDF vor. geodienste.ch führt TI als „Im Aufbau“ ohne Termin. Ob eine Modellierung läuft, ist offen |
 
 ### 5 – laut Quelle nachweislich keine PET-Geodaten (1 Kanton)
 
 | Kanton | Beleg |
 |---|---|
-| JU | geodienste.ch: „keine Daten / Bereitstellung“ (als einziger Kanton). geocat.ch hat keine Klimaanalyse. Der kantonale Leitfaden „Guide pour lutter contre les îlots de chaleur“ (SDT 2025) nennt keine kantonale Modellierung |
+| JU | geodienste.ch: „keine Daten / Bereitstellung“ (als einziger Kanton). Der vollständige Themenkatalog des GeoPortail geo.jura.ch hat keinen Klima-, Hitze- oder PET-Layer. geocat.ch und opendata.swiss haben keine Klimaanalyse. Der kantonale Leitfaden „Guide pour lutter contre les îlots de chaleur“ (SDT 2025) nennt keine kantonale Modellierung |
 
 **Bundesebene:** MeteoSchweiz, BAFU und swisstopo bieten keinen PET-Layer an (api3.geo.admin.ch geprüft).
 geodienste.ch („Kantonale Klimakarte – PET“, KGK-Modell K001) bietet derzeit für 13 Kantone einen freien
@@ -78,9 +80,17 @@ WMS. Der Datenbezug ist für alle Kantone „im Aufbau“, mit angekündigten Te
 | GE | 01.07.2028 |
 | AI, AR, TG, TI | ohne Termin |
 
-**Prüfgrenzen:** Aus der Cloud-Umgebung nicht erreichbar waren geo.gl.ch, geo.jura.ch, sitonline.vs.ch,
-*.ti.ch, klimawandel.gr.ch, raster.sitg.ge.ch und data.bl.ch. Angaben dazu stammen aus Suchtreffern und
-sind im Feld `quellen` als „sek.“ markiert.
+**Erweiterte Suche (3. Runde):** Nachdem der BL-Layer in der 2. Runde übersehen worden war, habe ich für
+alle noch fehlenden Kantone die Layerkataloge der Viewer vollständig durchsucht. Gesucht wurde nach klima,
+climat, PET, Hitze, chaleur, calore, bioklim und temperatur.
+
+- **GL:** GeoViewer map.geo.gl.ch (QWC2), Suchdienst. GL ist im SG-Modell zu 86 % enthalten; einen eigenen Dienst hat GL nicht.
+- **JU:** GeoPortail (GeoMapFish), Themen-JSON.
+- **VS:** ArcGIS-REST sit.vs.ch und Open-Data-Hub.
+- **GR, TI:** GeoMapFish-Themen und alle WMS-Capabilities.
+- **Übergreifend:** geocat.ch, opendata.swiss und api3.geo.admin.ch.
+
+Nicht prüfbar war sitonline.vs.ch: Der Server selbst antwortet mit HTTP 403.
 
 ## 2. Wie die Werte gewonnen wurden
 
@@ -105,6 +115,10 @@ Originalraster (aus WCS DescribeCoverage), also ohne Umtastung. Der TG-Layer ist
 Deckkraft gestellt; deshalb wird der Klassenindex in groben Farbstufen codiert (je 16 Stufen in R und G)
 und die Deckkraft herausgerechnet. Der Rest-Farbfehler betrug höchstens 1 von 8 Stufen, also eindeutig.
 Die Plausibilisierung gegen die TG-Legende (14 Klassen) ist widerspruchsfrei.
+
+BL: Der WMS liefert nur ein Klassenbild. [`scripts/extract_bl_wms.py`](scripts/extract_bl_wms.py) liest es zellmittig
+aus und ordnet die 14 Farben der Legende zu. Wichtig: Die BL-Werte in der GDB sind **Klassenmitten** mit
+Klassenbreiten von 1–6 °C. Sie sind daher mit den stetigen Werten der anderen Kantone nur grob vergleichbar.
 
 SG, SH und GE sind kantonale Rohdaten, SG gerundet auf 0.1 °C (Dateigrösse < 100 MB),
 [`scripts/prepare_sg.py`](scripts/prepare_sg.py).
@@ -162,6 +176,8 @@ Vollständige Tabelle: `PET_Ueberlappung` in der GDB bzw. `daten/validierung/ueb
 | BE – NE | 166 km² | +1.5 °C | 2.3 °C |
 | FR – NE | 145 km² | +0.9 °C | 1.6 °C |
 | GE – VD | 46 km² | +1.7 °C | 2.9 °C |
+| BL – SO | 1.2 km² | −2.8 °C | 3.5 °C (BL Klassenmitte) |
+| BL – BS | 0.1 km² | −3.5 °C | 4.2 °C (BL Klassenmitte) |
 
 Am nächsten liegen SG und TG. Auch dort weichen aber 44 % der Zellen um mehr als 1 °C ab, und die TG-Methode
 ist nicht dokumentiert. Selbst NE und VD (gleiches Büro, Modell, Höhe und Referenzperiode, aber andere
@@ -193,7 +209,8 @@ PET/
 │   ├── PET_Ueberlappung          Tabelle: Grenzvergleich zwischen Kantonen
 │   └── PET_K001_Legende          K001-Klassen und Farben (KGK-Darstellungsmodell)
 ├── raster/
-│   ├── pet_<kt>_<res>m.tif       PET in °C (float32, NoData 9999), je Kanton
+│   ├── pet_<kt>_<res>m.tif       PET in °C (float32, NoData 9999), je Kanton (BL: Klassenmitte)
+│   ├── pet_bl_10m_klassen.tif    BL: Original-PET-Klassen 1–14 mit BL-Legendenfarben
 │   └── pet_k001_<kt>_<res>m.tif  K001-Klassen 1–16 mit Farbtabelle (sofort darstellbar)
 ├── scripts/                      reproduzierbare Verarbeitung (siehe unten)
 ├── daten/uebersicht_kantone_kategorien.csv   Übersicht 5 Kategorien
@@ -222,6 +239,10 @@ python scripts/extract_pet_wms.py ag be bs fr lu nw ow so sz ur vd zg zh --out d
 
 ```bash
 python scripts/extract_kanton_wms.py tg daten/raster_kantone/pet_tg_10m.tif
+```
+
+```bash
+python scripts/extract_bl_wms.py daten/raster_klassen/pet_bl_10m.tif
 ```
 
 ```bash
@@ -276,7 +297,8 @@ werden: Einzelne Dateien lassen sich per WebDAV mit HTTP-Range lesen.
 - TG: https://ows.geo.tg.ch/geofy_access_proxy/klimakarten_tag_pet ; opendata.swiss „Klimaanalysekarte Tag PET“
 - GE: https://ge.ch/sitg/geodata/SITG/COG-DATA/CLIMAT_PET_14H00_P0_2020.tif ; https://ge.ch/sitg/carte/climat
 - NE: https://sitn.ne.ch/services/wms (cl201_p0_jour_pet) ; https://sitn.ne.ch/theme/climat
-- BL: https://geowms.bl.ch (klima_analysekarten_2020_…_pet_index_tag_raster); GeoShop BL
+- BL: GeoView https://geoview.bl.ch (Klimaanalyse > Tag > Humanbioklim. Situation PET-Index); WMS https://geowms.bl.ch (klima_analysekarten_2020_humanbioklimatische_situation_pet_index_tag_raster); GeoShop BL
+- GR: https://klimawandel.gr.ch/de/klimatools/klimakarten/Seiten/20231211_karten.aspx
 - GR: https://klimawandel.gr.ch/de/KW_Dokumente/13_Klimaanalyse%20Chur%20und%20Kanton%20Graub%c3%bcnden_20231116.pdf
 - VS: https://www.vs.ch/documents/529400/45231692/Strategie+Umgang+mit+Klimarisiken.pdf/1b72feed-eebe-021e-6ecc-311a3ce4474e
 - JU: https://www.jura.ch/Htdocs/Files/v/88de1c19946b39ee889defa211a29d21973eafb5071dab6c2e9f6a5906e3a7d8.pdf/V2_Guide_pour_lutter_contre_les_ilots_de_chaleur_SDT.pdf

@@ -1,0 +1,93 @@
+{
+ "quelle": "https://geowms.bl.ch/",
+ "layer": "klima_analysekarten_2020_humanbioklimatische_situation_pet_index_tag_raster",
+ "aufloesung_m": 10.0,
+ "unbekannte_farben": 0,
+ "flaeche_km2": 502.9589,
+ "klassen": [
+  {
+   "klasse": 1,
+   "von": 14,
+   "bis": 20,
+   "flaeche_km2": 8.1807
+  },
+  {
+   "klasse": 2,
+   "von": 20,
+   "bis": 22,
+   "flaeche_km2": 34.3014
+  },
+  {
+   "klasse": 3,
+   "von": 22,
+   "bis": 23,
+   "flaeche_km2": 44.0164
+  },
+  {
+   "klasse": 4,
+   "von": 23,
+   "bis": 24,
+   "flaeche_km2": 63.1997
+  },
+  {
+   "klasse": 5,
+   "von": 24,
+   "bis": 25,
+   "flaeche_km2": 39.0287
+  },
+  {
+   "klasse": 6,
+   "von": 25,
+   "bis": 27,
+   "flaeche_km2": 15.8407
+  },
+  {
+   "klasse": 7,
+   "von": 27,
+   "bis": 33,
+   "flaeche_km2": 82.3479
+  },
+  {
+   "klasse": 8,
+   "von": 33,
+   "bis": 35,
+   "flaeche_km2": 72.267
+  },
+  {
+   "klasse": 9,
+   "von": 35,
+   "bis": 37,
+   "flaeche_km2": 69.6577
+  },
+  {
+   "klasse": 10,
+   "von": 37,
+   "bis": 38,
+   "flaeche_km2": 28.2205
+  },
+  {
+   "klasse": 11,
+   "von": 38,
+   "bis": 39,
+   "flaeche_km2": 22.2263
+  },
+  {
+   "klasse": 12,
+   "von": 39,
+   "bis": 40,
+   "flaeche_km2": 15.7246
+  },
+  {
+   "klasse": 13,
+   "von": 40,
+   "bis": 41,
+   "flaeche_km2": 6.4248
+  },
+  {
+   "klasse": 14,
+   "von": 41,
+   "bis": 44,
+   "flaeche_km2": 1.5225
+  }
+ ]
+}

@@ -27,7 +27,7 @@ for tif in sorted(glob.glob(os.path.join(base, "raster", "pet_*.tif"))):
         else "PET_" + "_".join(p.upper() if len(p) == 2 else p for p in parts[1:])
     out = os.path.join(gdb, name)
     print("Kopiere", tif, "->", out)
-    if parts[1] == "k001":
+    if parts[1] == "k001" or stem.endswith("_klassen"):  # Klassenraster (K001 bzw. Original-BL-Klassen)
         arcpy.management.CopyRaster(tif, out, nodata_value="0", pixel_type="8_BIT_UNSIGNED", colormap_to_RGB="NONE")
     else:
         arcpy.management.CopyRaster(tif, out, nodata_value="9999", pixel_type="32_BIT_FLOAT")

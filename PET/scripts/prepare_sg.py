@@ -9,7 +9,7 @@ Quelle (Open Data, Nextcloud-Freigabe des Kantons SG):
 
 Das Modellgebiet umfasst SG, AR, AI vollstaendig und GL zu ~86 % (plus Randgebiete in TG, ZH,
 SZ, GR, FL, A, D). Fuer die GDB wird
-  * auf SG+AR+AI+GL (swissBOUNDARIES3D) zugeschnitten,
+  * auf SG+AR+AI+GL+GR (swissBOUNDARIES3D) zugeschnitten (GR: Projektpartner, ca. 486 km2 im Modellgebiet),
   * auf 0.1 degC gerundet (Dateigroesse < 100 MB fuer GitHub; die WMS-Rekonstruktionen der
     anderen Kantone haben 0.5 degC-Stufen),
   * NoData 9999 gesetzt.
@@ -25,7 +25,7 @@ import rasterio
 from rasterio.features import rasterize
 
 src, gpkg, dst = sys.argv[1:4]
-NR = [17, 15, 16, 8]  # SG, AR, AI, GL
+NR = [17, 15, 16, 8, 18]  # SG, AR, AI, GL, GR (GR: nur Raum Chur/Landquart/Praettigau im Modellgebiet)
 with rasterio.open(src) as s:
     a = s.read(1)
     nod = s.nodata
@@ -41,6 +41,6 @@ with rasterio.open(src) as s:
     tags = s.tags(1)
 with rasterio.open(dst, "w", **prof) as d:
     d.write(out, 1)
-    tags.update(KANTONE="SG, AR, AI, GL (GL nur ~86 %)", RUNDUNG="0.1 degC")
+    tags.update(KANTONE="SG, AR, AI, GL (~86 %), GR (Raum Chur/Landquart/Praettigau)", RUNDUNG="0.1 degC")
     d.update_tags(1, **tags)
 print(dst, out.shape, int((out != 9999).sum()) / 1e4, "km2")

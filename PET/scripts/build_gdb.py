@@ -72,7 +72,7 @@ for f in src_files:
             kanton=kt, raster_datei=f"raster/{name}", k001_datei=f"raster/{os.path.basename(k_f)}",
             kantone_abgedeckt=tags.get("KANTONE", kt),
             quelle=("geodienste.ch WMS K001, SLD-Rekonstruktion (0.5 degC-Klassenmitte)" if "geodienste" in src
-                    else src if "SLD" in src else "kantonale Rohdaten: " + src),
+                    else src if ("SLD" in src or "Klassenbild" in src) else "kantonale Rohdaten: " + src),
             aufloesung_m=float(r.res[0]), zellen=int(v.size), flaeche_km2=round(v.size * r.res[0] ** 2 / 1e6, 2),
             pet_min=round(float(v.min()), 2), pet_median=round(float(np.median(v)), 2), pet_mittel=round(float(v.mean()), 2),
             pet_p95=round(float(np.percentile(v, 95)), 2), pet_max=round(float(v.max()), 2),
@@ -80,6 +80,10 @@ for f in src_files:
             val_mae_vs_gfi=meta.get("val_mae"), val_anteil_le_0_5=meta.get("val_share_le_0_5"),
             geometry=geom))
         print(name, datasets[-1]["flaeche_km2"], flush=True)
+
+# Original-Klassenraster (BL: nur Klassen verfuegbar) unveraendert mitliefern
+for f in glob.glob(os.path.join(base, "daten/raster_klassen/*_klassen.tif")):
+    shutil.copy(f, os.path.join(rdir, os.path.basename(f)))
 
 # Validierung gegen Rohdaten
 val = {}
