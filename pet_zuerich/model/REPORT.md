@@ -732,7 +732,7 @@ L2 only where a FITNAH map exists for training, or after checking it on a second
 | `comparison/v4/learn_eval_results.json`, `comparison/v4/treemap_comparison.json`, `comparison/v4/*.png` | all v4 metrics, tree-layer comparison, figures |
 | `prep_lrk.py` → `compare_treemaps.py` → `pet_model2.py --variant D/E/F [--evap-scale]` → `learn_eval.py` → `learn_figures.py` | pipeline v4 (the v3 scripts were extended; `learn_eval.py`/`learn_figures.py` now produce the v4 outputs) |
 
-| `output/pet_14h_v5E6_5m.tif`, `output/pet_14h_v5E6_10m.tif` | **own PET v5, physics E6 (recommended)**, int16 × 0.1 °C, EPSG:2056 |
+| `output/pet_14h_v5E6_5m.tif`, `output/pet_14h_v5E6_10m.tif` (+ `_10m_preview.png`) | **own PET v5, physics E6 (recommended)**, float32 °C, nodata −9999, tiled with overviews, EPSG:2056 |
 | `comparison/v5/ensemble_results.json`, `final_results.json`, `grid_10m.json`, `e6_choice.json`, `comparison/v5/*.png` | v5: ensemble importance/effects/outliers, test results, grid, E6 choice, figures |
 | `metrics_lib.py`, `learn_ens.py` → `select_e6.py grid/verify` → `pet_model2.py --variant X --cfg` → `final_eval.py` → `learn_figures_v5.py` | pipeline v5 |
 
