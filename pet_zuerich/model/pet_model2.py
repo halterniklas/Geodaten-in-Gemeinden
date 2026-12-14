@@ -52,7 +52,7 @@ DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_sma
                    subgrid_mix=False, tau_veg=0.03, wind_scale=1.0, ta_offset=0.0, lapse=0.0065,
                    wg_shore=0.0, wg_amp=0.0, wg_L=300.0, fetch_cut=0.0, fetch_L=30.0, rail_dtg_scale=1.0,
                    ta_grid="", wg_p=0.0, forest_off=0.0, forest_L=100.0, forest_lapse=0.0,
-                   aspect_k=0.0, wind_exp=0.0, valley_amp=0.0, valley_H=100.0, valley_center=False, uhi_k=0.0, uhi_R=500.0)
+                   aspect_k=0.0, ta0_tif="", water_tif="", wind_exp=0.0, valley_amp=0.0, valley_H=100.0, valley_center=False, uhi_k=0.0, uhi_R=500.0)
 # ta_grid: optional GeoTIFF (LV95, ~1 km) of the air-temperature difference to the station on the scenario days from
 #          a gridded MeteoSwiss analysis (pet_pilot/make_tgrid.py). If set, Ta = station Ta + dT_grid (bilinear) and the
 #          lapse rate only corrects the height difference between the cell and its 1 km neighbourhood mean (the grid
@@ -132,6 +132,11 @@ def patch_cooling(tree, bush, res, c, wind_dir=None):
     return dT, d_in.astype(np.float32), np.minimum(d_out, 2000).astype(np.float32), np.log10(np.maximum(A, 1)).astype(np.float32)
 
 
+def _tr_affine(tr, res):
+    from rasterio.transform import Affine
+    return Affine(res, 0, tr[2], 0, -res, tr[5])
+
+
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
@@ -155,7 +160,8 @@ def main():
     ap.add_argument("--cfg", default="{}", help="JSON overrides of DEFAULT_CFG (variant X)")
     ap.add_argument("--evap-scale", type=float, default=1.0)
     ap.add_argument("--tag", default="")
-    ap.add_argument("--station-csv", nargs="+", required=True)
+    ap.add_argument("--station-csv", nargs="+", default=[])
+    ap.add_argument("--scenario-json", default="", help="precomputed (e.g. station-blended) scenario instead of --station-csv")
     ap.add_argument("--station", default="47.381003,8.567194,604,2685223,1248410")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(); a.out.mkdir(parents=True, exist_ok=True)
@@ -218,7 +224,11 @@ def main():
     TAU = cfg["tau_veg"] if a.variant == "X" else TAU_VEG
     svf = svf_bv + TAU * (svf_b - svf_bv)
 
-    sc = scenario_from_station(a.station_csv, lat, lon, alt); sun = sun_and_partition(sc)
+    if a.scenario_json:     # national run: scenario blended from the nearest stations (pet_national/scenario_national.py)
+        sc = json.load(open(a.scenario_json)); alt = float(sc["station_alt"])
+    else:
+        sc = scenario_from_station(a.station_csv, lat, lon, alt)
+    sun = sun_and_partition(sc)
     sb, sv = sun_shadow(Hb, Hv, z0, sun["azi"], sun["elev"], res)
     sbp, svp = sun_shadow(Hb, Hv, z0 + 1.1, sun["azi"], sun["elev"], res)
     sv0, svp0 = sv.copy(), svp.copy()      # own cell is not part of the ray -> open-part sun flags
@@ -227,6 +237,15 @@ def main():
 
     # air temperature
     Ta = (sc["ta"] + (cfg["ta_offset"] if a.variant == "X" else 0.0) - (cfg["lapse"] if a.variant == "X" else 0.0065) * (z0 - alt)).astype(np.float32)
+    if a.variant == "X" and cfg["ta0_tif"]:   # smooth field of sea-level air temperature (station IDW) -> no tile seams
+        import rasterio
+        from rasterio.warp import reproject as _rep, Resampling as _RS
+        ta0 = np.full((h, w), np.nan, np.float32)
+        with rasterio.open(cfg["ta0_tif"]) as s_:
+            _rep(rasterio.band(s_, 1), ta0, dst_transform=_tr_affine(tr, res), dst_crs="EPSG:2056", resampling=_RS.bilinear,
+                 dst_nodata=np.nan)
+        Ta = (ta0 + cfg["ta_offset"] - cfg["lapse"] * z0).astype(np.float32)
+        log("ta0 field pct", np.nanpercentile(ta0, [1, 50, 99]).round(2))
     if a.variant == "X" and cfg["ta_grid"]:
         import rasterio
         from rasterio.warp import reproject as _rep, Resampling as _RS
@@ -244,7 +263,9 @@ def main():
         lst_s = uniform_filter(lst_f, k) / np.maximum(uniform_filter(m, k), 1e-3)
         lst_s[uniform_filter(m, k) < 0.2] = np.nan
         c, r = int((sx - tr[2]) / res), int((tr[5] - sy) / res)
-        if 0 <= r < lst_s.shape[0] and 0 <= c < lst_s.shape[1]:
+        if sc.get("lst_ref") is not None:   # blended scenario: IDW mean of the stations' LST references
+            ref = float(sc["lst_ref"])
+        elif 0 <= r < lst_s.shape[0] and 0 <= c < lst_s.shape[1]:
             ref = np.nanmean(lst_s[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3])
         else:   # station outside the model grid: 150 m mean of the national Landsat LST mosaic around the station
             import rasterio
@@ -269,7 +290,25 @@ def main():
         from scipy.ndimage import distance_transform_edt as _edt
         dsh = _edt(water) * res
         wL = cfg["wg_L"]
-        if cfg["wg_p"]:
+        if cfg["water_tif"]:   # distance to shore and half-width from the whole lake outlines (pet_national/water_fields.py)
+            import rasterio
+            from rasterio.warp import reproject as _rep, Resampling as _RS
+            fld = {}
+            for k_ in ("dsh", "wh"):
+                fld[k_] = np.full((h, w), np.nan, np.float32)
+                with rasterio.open(f"{cfg['water_tif']}_{k_}.tif") as s_:
+                    _rep(rasterio.band(s_, 1), fld[k_], dst_transform=_tr_affine(tr, res), dst_crs="EPSG:2056",
+                         resampling=_RS.nearest, dst_nodata=np.nan)
+            okf = water & np.isfinite(fld["dsh"]) & (fld["dsh"] > 0)
+            dsh = np.where(okf, fld["dsh"], dsh)
+            Wh = np.where(okf, fld["wh"], np.nan)
+            if cfg["wg_p"]:
+                from scipy.ndimage import label as _lab, maximum as _max
+                lab_, n_ = _lab(water)
+                Wl = np.asarray(_max(dsh, lab_, index=np.arange(n_ + 1)))[lab_]
+                Wh = np.where(okf, Wh, Wl)
+                wL = cfg["wg_L"] * np.clip(Wh / 1000.0, 0.02, 5.0) ** cfg["wg_p"]
+        elif cfg["wg_p"]:
             from scipy.ndimage import label as _lab, maximum as _max
             lab_, n_ = _lab(water)
             Wh = np.asarray(_max(dsh, lab_, index=np.arange(n_ + 1)))[lab_]      # half-width of each water body

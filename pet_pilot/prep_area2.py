@@ -84,6 +84,6 @@ for f, name in [(f"{PREFIX}_mid_10m.tif", "ref_pet"), (f"{PREFIX}_lo_10m.tif", "
                   resampling=Resampling.nearest, src_nodata=np.nan, dst_nodata=np.nan)
     L[name] = a
 g = gpd.read_file("/home/user/data/boundary/swissBOUNDARIES3D_1_5_LV95_LN02.gpkg", layer="tlm_hoheitsgebiet")
-L["city"] = ras(g[g.bfs_nummer == bfs].geometry.force_2d())
+L["city"] = ras(g[g.bfs_nummer == bfs].geometry.force_2d()) if bfs else np.zeros((H, W), np.uint8)   # bfs 0: no city mask
 np.savez(out + ".npz", transform=np.array(list(tr)[:6]), **L)
 print({k: (v.dtype.name, round(float(np.nanmean(v)), 3)) for k, v in L.items()})

@@ -9,7 +9,7 @@ data.geo.admin.ch (collection ch.bafu.lebensraumkarte-schweiz), layers
 The geoportal layer 'Lebensraumkarte - Gehoelze' (ch.bafu.lebensraumkarte-schweiz_gehoelze) shows these.
 Polygons are rasterised at 0.5 m and aggregated to the 2.5 m base grid as cover fractions; crown heights
 (MAX_HGHT) are kept as per-cell maximum.
-Usage: prep_lrk.py <HabitatMap.gdb> <base.npz> <out base_lrk.npz>
+Usage: prep_lrk.py <HabitatMap.gdb[,more.gdb]> <base.npz> <out base_lrk.npz>
 """
 import sys, time
 import numpy as np
@@ -21,11 +21,15 @@ gdb, base, out = sys.argv[1:4]
 z = dict(np.load(base)); T = z["transform"]; H, W = z["dsm"].shape
 x0, y0 = T[2], T[5]; X1, Y0 = x0 + W * 2.5, y0 - H * 2.5
 bb = (x0, Y0, X1, y0)
-lay = [l for l, _ in pyogrio.list_layers(gdb)]
-hm = pyogrio.read_dataframe(gdb, layer=[l for l in lay if l.startswith("HabitatMap")][0], bbox=bb, columns=["TypoCH"])
+import pandas as pd, geopandas as gpd
+hms, ebs = [], []
+for gd in gdb.split(","):      # several cantons (comma-separated), e.g. a national tile with a halo across borders
+    lay = [l for l, _ in pyogrio.list_layers(gd)]
+    hms.append(pyogrio.read_dataframe(gd, layer=[l for l in lay if l.startswith("HabitatMap")][0], bbox=bb, columns=["TypoCH"]))
+    ebs.append(pyogrio.read_dataframe(gd, layer=[l for l in lay if l.startswith("einzelbaum")][0], bbox=bb,
+                                      columns=["TypoCH", "MAX_HGHT", "MEAN_HGHT", "CROWN_AREA"]))
+hm = gpd.GeoDataFrame(pd.concat(hms, ignore_index=True)); eb = gpd.GeoDataFrame(pd.concat(ebs, ignore_index=True))
 forest = hm[hm.TypoCH.str.startswith("6")].geometry
-eb = pyogrio.read_dataframe(gdb, layer=[l for l in lay if l.startswith("einzelbaum")][0], bbox=bb,
-                            columns=["TypoCH", "MAX_HGHT", "MEAN_HGHT", "CROWN_AREA"])
 trees, bushes = eb[eb.TypoCH == "STR6000"], eb[eb.TypoCH == "5.3"]
 print(time.strftime("%X"), f"forest polys {len(forest)}, tree crowns {len(trees)}, bushes {len(bushes)}", flush=True)
 sidx = {k: g.sindex for k, g in [("forest", forest), ("trees", trees.geometry), ("bushes", bushes.geometry)]}
