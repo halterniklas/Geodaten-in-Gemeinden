@@ -75,7 +75,8 @@ Alle Zwischendaten liegen unter `/home/user/data` und gehen verloren, wenn der C
 
 - **Gebiet:** Siedlungsgebiet (Arealstatistik) plus Puffer, 10 m, kantonsweise in Kacheln von etwa 5 × 5 km.
   Höhenmodelle pro Kachel laden, verarbeiten, wieder löschen (nur reduzierte Stapel behalten).
-- **Modell: E9** (Konfiguration in `results/v8_results.json`, Schlüssel `E9_cfg`): E8p plus TmaxD-Feld (`ta_grid`),
+- **Modell: E10-nogrid** (Konfiguration in `results/v9_results.json`, `extra` → `E10-nogrid` → `cfg`): E9 mit
+  Hangexposition (`aspect_k` 1.5) und Station + 0.65 K/100 m statt TmaxD-Feld. Zur Herkunft: E9: E8p plus TmaxD-Feld (`ta_grid`),
   grössenabhängiger Wasserterm (`wg_shore` 6.7, `wg_amp` 10.4, `wg_L` 420, `wg_p` 0.75), Waldterm `forest_off` −0.5,
   `dmax_large` 3.5. Wetter jeweils von der nächsten SwissMetNet-Station mit Strahlungsmessung.
 - **Wasserterm im Landeslauf:** die Halbbreite eines Gewässers wird heute aus der Kachel berechnet. In Kacheln werden

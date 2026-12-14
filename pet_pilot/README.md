@@ -133,7 +133,58 @@ ZH +0.04 K (p 1e-7), MST +0.06 K (nicht signifikant). Wasserbias NE: +2.9 → +0
   vermutlich in Kaltluft und Hangwinden, die FITNAH rechnet und ein Punktmodell nicht kennt.
 - **Für den Landeslauf:** E9 verwenden; alpine Gemeinden als gröber kennzeichnen.
 
+## v9: Effekte für die ganze Schweiz (Dezember 2026)
+
+Skript `run_v9.py`, Ergebnisse `results/v9_results.json`. Alle Varianten auf E9 aufgesetzt, Training und Test auf
+den vier Orten mit Kantonskarte (ZH, MST, NE, ENG; 70 / 30 %).
+
+| Variante | Effekt | Training (Huber 10 m + 100 m, tiefer = besser) |
+|---|---|---|
+| E9 | Ausgangslage | 3.500 |
+| E9-nogrid | Station + 0.65 K/100 m statt MeteoSwiss-1-km-Feld | **3.442** |
+| E9-nolapse | 1-km-Feld ohne Höhenkorrektur innerhalb der Zelle | 3.474 |
+| A | Bodenerwärmung nach Hangneigung und Exposition | 3.481 |
+| X | Wind nach Geländelage (Kuppen windiger, Talboden ruhiger) | 3.526 |
+| V | Wärmesee im Talboden (ohne Zentrierung: verschiebt das Niveau) | 3.665 |
+| U | Wärmeinsel der Luft nach Überbauungsgrad (500 m) | 3.520 |
+| AXVU | alle vier | 3.902 |
+| E10 (A, Stärke 1.5) | | 3.473 |
+| **E10-nogrid** | A 1.5 + Station mit Lapse-Rate | **3.417** |
+| E10 + Talboden zentriert | | 3.583 |
+
+Testpunkte (30 %), 10 m, E10-nogrid (in Klammern E9): ZH R² 0.744 (0.746), MST 0.683 (0.681), NE 0.812 (0.816),
+ENG 0.635 (0.620); MAE ENG 2.96 K (3.09), Bias ENG +1.17 K (+1.44). 100 m: ZH 0.852, MST 0.786, NE 0.881, ENG 0.678.
+Wilcoxon gegen E9: ENG −0.13 K (p 2e-17), Mittelland ±0.01 K (nicht oder kaum signifikant).
+
+**Folgerungen**
+- Eine Lapse-Rate mit der Höhe ist nötig: 0.65 K/100 m ab der Station ist besser als das MeteoSwiss-Tagesmaximum-
+  Feld (1 km). Das Feld bringt innerhalb einer Stadt eher Rauschen als Information. Für Orte weit weg von einer
+  Station bleibt es als grossräumige Korrektur (geglättet über ~10 km) eine Option; das ist noch ungetestet.
+- Hangexposition hilft wenig, ist aber physikalisch richtig und schadet nicht → behalten.
+- Geländewind, Talboden-Wärmesee und Luft-Wärmeinsel verschlechtern das Ergebnis. Die Kantonskarten (FITNAH)
+  enthalten diese Effekte zwar, aber in einer Form, die die einfachen Ansätze nicht treffen.
+- Grösster verbleibender Fehler: alpine Lagen (ENG +1.2 K, R² 0.64). Dort fehlt eine Strömungsrechnung (Hangwinde,
+  Kaltluft), die ein Punktmodell nicht ersetzen kann.
+
+**Vergleichswerte aus der Literatur**
+- AUC: 0.7–0.8 akzeptabel, 0.8–0.9 sehr gut, ≥ 0.9 hervorragend (Hosmer & Lemeshow). Unser AUC für PET ≥ 35 °C:
+  0.85–0.91 (10 m), 0.94–0.97 (100 m).
+- FITNAH Kanton Zürich gegen Messungen (AWEL Messbericht 2019, ~50 Messpunkte, Lufttemperatur 4 Uhr):
+  Abweichungen „meist unter 2 °C“, das Modell überschätzt den Stadt-Land-Unterschied. R² wird nicht angegeben.
+  Die Referenzkarte selbst hat also Fehler in der Grössenordnung unseres MAE.
+- SOLWEIG (Strahlungstemperatur) gegen Messungen: R² 0.91–0.94, RMSE 3–5 K; ISO 7726 verlangt ±5 K.
+- Statistische Lufttemperaturkarte Schweiz (Flückiger et al. 2022, 100 m, Tageswerte): R² 0.94–0.99,
+  RMSE 1.1–1.9 °C (zeitlich und räumlich, darum hohes R²).
+- Landnutzungsregression Zürich (Sensornetz, Kreuzvalidierung): R² 0.57, RMSE 1.0 °C.
+
 ## Quellen
+
+- [AWEL Messbericht Stadtklima 2019 (Verifikation Klimaanalyse-Modell)](https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/umwelt-tiere/klima/stadtklima/stadtklima_messnetz_messbericht_2019.pdf)
+- [SOLWEIG 1.0 (Lindberg et al. 2008)](https://link.springer.com/article/10.1007/s00484-008-0162-7)
+- [Flückiger et al. 2022, Lufttemperatur Schweiz 100 m](https://rmets.onlinelibrary.wiley.com/doi/full/10.1002/joc.7597)
+- [Urban climate regressions require representative monitoring networks (Zürich)](https://arxiv.org/pdf/2610.29423)
+- [AUC-Einordnung nach Hosmer & Lemeshow](https://www.statology.org/what-is-a-good-auc-score/)
+- [MeteoSwiss: Temperaturabnahme mit der Höhe](https://www.meteoswiss.admin.ch/weather/weather-and-climate-from-a-to-z/temperature/decreases-in-temperature-with-altitude.html)
 
 - [MeteoSwiss TmaxD 1 km, STAC-Sammlung auf data.geo.admin.ch](https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-surface-derived-grid)
 - [MeteoSwiss Open-Data-Dokumentation](https://opendatadocs.meteoswiss.ch)

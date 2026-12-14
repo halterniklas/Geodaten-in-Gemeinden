@@ -51,7 +51,8 @@ DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_sma
                    water=False, dt_water=2.0, lst_sealed=False, k_lst=0.30, lawn_dtg_scale=1.0, sealed_dtg_scale=1.0,
                    subgrid_mix=False, tau_veg=0.03, wind_scale=1.0, ta_offset=0.0, lapse=0.0065,
                    wg_shore=0.0, wg_amp=0.0, wg_L=300.0, fetch_cut=0.0, fetch_L=30.0, rail_dtg_scale=1.0,
-                   ta_grid="", wg_p=0.0, forest_off=0.0, forest_L=100.0, forest_lapse=0.0)
+                   ta_grid="", wg_p=0.0, forest_off=0.0, forest_L=100.0, forest_lapse=0.0,
+                   aspect_k=0.0, wind_exp=0.0, valley_amp=0.0, valley_H=100.0, valley_center=False, uhi_k=0.0, uhi_R=500.0)
 # ta_grid: optional GeoTIFF (LV95, ~1 km) of the air-temperature difference to the station on the scenario days from
 #          a gridded MeteoSwiss analysis (pet_pilot/make_tgrid.py). If set, Ta = station Ta + dT_grid (bilinear) and the
 #          lapse rate only corrects the height difference between the cell and its 1 km neighbourhood mean (the grid
@@ -73,6 +74,18 @@ DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_sma
 #   Ta += w * (forest_off - forest_lapse * max(z - z_station, 0)). forest_off: level of the forest interior; forest_lapse:
 #   extra cooling of forests above the station (canton maps on slopes, e.g. NE, cool faster with height than open land).
 #   Applied before the canopy cooling, so both add up.
+# v9 Swiss-scale terms (all 0 by default):
+#   aspect_k:   ground heating follows the sun's incidence on the sloped terrain (DTM smoothed over 30 m):
+#               dTg *= 1 + aspect_k * (f - 1), f = max(cos(incidence), 0) / sin(sun elevation), limited to [0, 2].
+#               Sun-facing slopes heat more, slopes facing away less; flat ground unchanged.
+#   wind_exp:   wind exposure from the topographic position (TPI = z - mean z within 500 m):
+#               u *= clip(1 + wind_exp * TPI / 100 m, 0.5, 2). Ridges and upper slopes windier, valley floors calmer.
+#   valley_amp: heat pool of valley floors and basins: Ta += valley_amp * exp(-(z - zmin_2km) / valley_H), zmin_2km =
+#               lowest terrain within 2 km. Daytime valley air heats more than air at the same height over the plain
+#               (smaller air volume per heated ground area, "valley volume effect"); slopes far above the floor get 0.
+#               valley_center: subtract the scene mean (only the floor/slope contrast, no level shift).
+#   uhi_k:      air-temperature heat island of the built area: Ta += uhi_k * (f_built(uhi_R) - mean f_built of the area),
+#               f_built = buildings + sealed fraction within radius uhi_R. Centred so the scene mean is unchanged.
 # ta_offset: shift of the scenario air temperature [K] (the reference model's "typical clear calm summer day" need not
 #            equal the station median of the selected days); 0 for every Zurich variant.
 # lapse: vertical air-temperature gradient used to move the station Ta to the cell height [K/m] (standard 0.0065; at
@@ -271,6 +284,17 @@ def main():
         from scipy.ndimage import distance_transform_edt as _edt
         w_in = 1 - np.exp(-_edt(tree) * res / cfg["forest_L"])                 # 0 at the forest edge -> 1 deep inside
         Ta = (Ta + w_in * (cfg["forest_off"] - cfg["forest_lapse"] * np.maximum(z0 - alt, 0))).astype(np.float32)
+    if a.variant == "X" and cfg["valley_amp"]:
+        from scipy.ndimage import minimum_filter as _minf
+        k2 = max(1, int(round(4000 / res)) | 1)
+        zmin = uniform_filter(_minf(z0, k2), max(1, int(round(500 / res)) | 1))       # smoothed valley floor
+        vp = np.exp(-np.maximum(z0 - zmin, 0) / cfg["valley_H"])
+        if cfg["valley_center"]:
+            vp = vp - float(np.nanmean(vp))       # only the contrast floor vs slopes, scene mean unchanged
+        Ta = (Ta + cfg["valley_amp"] * vp).astype(np.float32)
+    if a.variant == "X" and cfg["uhi_k"]:
+        fb = uniform_filter(((cls == 1) | (cls == 9)).astype(np.float32), max(1, int(round(2 * cfg["uhi_R"] / res)) | 1))
+        Ta = (Ta + cfg["uhi_k"] * (fb - float(np.nanmean(fb)))).astype(np.float32)
     dTa_evap = np.zeros_like(Ta)
     if a.variant in "EF":
         k20, k150 = max(1, int(round(40 / res)) | 1), max(1, int(round(300 / res)) | 1)
@@ -286,6 +310,16 @@ def main():
     beta = math.radians(sun["elev"]); I, D = sun["I"], sun["D"]
     params = GROUND if a.variant == "A" else GROUND_B
 
+    f_asp = None
+    if a.variant == "X" and cfg["aspect_k"]:
+        zs = uniform_filter(z0, max(1, int(round(30 / res)) | 1))
+        gy, gx = np.gradient(zs, res)                          # rows go south -> gy = dz/d(south)
+        slope = np.arctan(np.hypot(gx, gy)); asp = np.arctan2(-gx, gy)     # downslope azimuth, 0 = north, clockwise
+        az = math.radians(sun["azi"])
+        cosi = np.cos(slope) * math.sin(beta) + np.sin(slope) * math.cos(beta) * np.cos(az - asp)
+        f = np.clip(np.maximum(cosi, 0) / max(math.sin(beta), 0.05), 0, 2)
+        f_asp = (1 + cfg["aspect_k"] * (f - 1)).astype(np.float32)
+
     def tmrt_state(cls, sun_g, sun_p, svf):
         alb = np.full((h, w), params["paved"][0], np.float32); emi = np.full((h, w), params["paved"][1], np.float32)
         dTg = np.zeros((h, w), np.float32)
@@ -297,6 +331,8 @@ def main():
             m = cls == kcls; alb[m] = al; emi[m] = em; dTg[m] = max(tgk * sun["altmax"] + tst, 0) * max(ph, 0)
             if a.variant == "X":
                 dTg[m] *= cfg["lawn_dtg_scale"] if kcls in (2, 6) else cfg["sealed_dtg_scale"] if kcls == 1 else cfg["rail_dtg_scale"] if kcls == 5 else 1.0
+        if a.variant == "X" and cfg["aspect_k"]:
+            dTg = dTg * f_asp
         Tg = TaK + dTg * sun_g
         phw = math.sin(math.pi / 2 * (14.0 - sun["sunrise_local"]) / (WALL["TmaxLST"] - sun["sunrise_local"]))
         TwK = TaK + 0.5 * max(WALL["TgK"] * sun["altmax"] + WALL["Tstart"], 0) * phw
@@ -329,6 +365,9 @@ def main():
     oh = uniform_filter(np.where(obstacle | tree, np.where(tree, np.nan_to_num(Hv - z0), ndsm), 0).astype(np.float32),
                         max(1, int(round(100 / res))))
     v = u_open * np.sqrt(np.clip(svf_b, 0, 1)) / (1 + oh / 10.0)
+    if a.variant == "X" and cfg["wind_exp"]:
+        tpi = z0 - uniform_filter(z0, max(1, int(round(1000 / res)) | 1))
+        v = v * np.clip(1 + cfg["wind_exp"] * tpi / 100.0, 0.5, 2.0)
     v_open = np.clip(np.where(bush, v * 0.6, v), 0.5, 4.0).astype(np.float32)
     v[tree] *= 0.7; v[bush] *= 0.6; v = np.clip(v, 0.5, 4.0).astype(np.float32)
 
