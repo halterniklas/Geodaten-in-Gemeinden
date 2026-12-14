@@ -88,9 +88,54 @@ Chur (keine Referenz): Mittel 26.7–27.1 °C, 5–95 % 20–35 °C. Plausibel, 
 Alle Zwischendaten lagen unter `/home/user/data/pilot` und gehen mit dem Container verloren. Neu erzeugen:
 siehe `NEXT_SESSION.md`, Abschnitt „Pilot neu erzeugen“.
 
+## v8: Wasser- und Waldterm, alpiner Ort Engelberg (Dezember 2026)
+
+Letzter Integrationsschritt vor dem Landesmodell. Skripte: `run_v8.py`, `v8_figures.py`, `fetch_pet_geodienste.py`.
+Ergebnisse: `results/v8_results.json`, `results/v8_tests.json`, `results/v8_engelberg.png`.
+Karten im OneDrive-Ordner `PET-Modell/v8_alpin_2026-12`.
+
+**Alpiner Ort:** Engelberg (OW), Talboden etwa 1000 m, Station ENG im Dorf. Die Kantonskarte (geodienste.ch,
+gleiche 2 K-Klassen wie NE) liefert keine Werte, nur Farbbilder; decodiert bei 1 m pro Pixel auf das 5-m-Raster des
+Kantons (92 % der Zellen eindeutig). Testpunkte: 3 148 (10 m) im Siedlungsgebiet + 200 m.
+
+**Neue Terme** (`pet_zuerich/model/pet_model2.py`, Standardwerte = alte Modelle unverändert):
+- *Wasser:* Gradientlänge wächst mit der Grösse des Gewässers, L = 420 m · (Halbbreite / 1 km)^0.75: Flüsse
+  erreichen ihren Mittelwert nach wenigen Dutzend Metern, der Neuenburgersee erst nach etwa 1.4 km. Angepasst auf die
+  Wasserzellen der Trainingskarten ohne Testpunkte. Wasser-MAE auf diesen Zellen: ZH 2.9 → 1.2 K, NE 2.6 → 0.8 K.
+- *Wald:* Ta im Waldinnern + `forest_off` (gewichtet mit dem Abstand vom Waldrand, 100 m). Bester Wert −0.5 K.
+  Ein Wald-Höhenterm (zusätzliche Abkühlung mit der Höhe) half Engelberg leicht, schadete aber den anderen drei Orten
+  → verworfen.
+
+**Ablauf:** Training ZH, MST, NE (70 %) → beste Variante W-F- (Wasser + Wald −0.5) → Engelberg ganz zurückgehalten
+getestet → klar schlechter (R² 0.60, +1.4 K zu warm) → Engelberg-Trainingspunkte ins Tuning, Residuen-Ensemble auf
+allen vier Orten, Raster über `tau_veg`, `dmax_large` und die Lapse-Rate → **E9** (`dmax_large` 3.5, sonst wie W-F-;
+eine stärkere Lapse-Rate verschlechtert).
+
+Testpunkte (30 %), 10 m:
+
+| Modell | ZH R² / MAE | MST R² / MAE | NE R² / MAE / Bias | ENG R² / MAE / Bias |
+|---|---|---|---|---|
+| E8g (Pilot + TmaxD) | 0.749 / 2.28 | 0.688 / 2.33 | 0.791 / 2.26 / +0.65 | 0.593 / 3.25 / +1.66 |
+| W-F- | 0.748 / 2.28 | 0.685 / 2.34 | 0.815 / 2.00 / +0.30 | 0.599 / 3.21 / +1.62 |
+| **E9** | 0.746 / 2.32 | 0.681 / 2.38 | **0.816 / 1.94 / +0.14** | **0.620 / 3.09 / +1.44** |
+
+100 m: E9 ZH 0.857, MST 0.785, NE 0.871, ENG 0.657 (E8g: 0.854, 0.791, 0.843, 0.613).
+AUC für PET ≥ 35 °C: 0.84 (ENG) bis 0.90 (Mittelland); 97–98 % der Punkte innerhalb einer Klasse.
+
+Wilcoxon (absoluter Fehler, Testpunkte, gegen E8g): NE −0.32 K (p < 1e-100), ENG −0.17 K (p < 1e-100),
+ZH +0.04 K (p 1e-7), MST +0.06 K (nicht signifikant). Wasserbias NE: +2.9 → +0.8 K.
+
+**Einschätzung**
+- Der Wasserterm ist der klare Gewinn: Neuchâtel MAE −0.3 K, Wasser fast ohne Bias.
+- Zürich und Münchenstein werden minimal schlechter (+0.04–0.06 K), weil die Parameter jetzt für vier Orte gelten.
+- Engelberg bleibt der Schwachpunkt. Die Kantonskarte zeigt den Talboden heiss (35–39 °C) und die Hänge kühl;
+  das Modell ist im Dorf zu kühl und an den Hängen 2–4 K zu warm (Spannweite gestaucht). Die Ursache liegt
+  vermutlich in Kaltluft und Hangwinden, die FITNAH rechnet und ein Punktmodell nicht kennt.
+- **Für den Landeslauf:** E9 verwenden; alpine Gemeinden als gröber kennzeichnen.
+
 ## Quellen
 
 - [MeteoSwiss TmaxD 1 km, STAC-Sammlung auf data.geo.admin.ch](https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-surface-derived-grid)
 - [MeteoSwiss Open-Data-Dokumentation](https://opendatadocs.meteoswiss.ch)
-- [geodienste.ch – Klimakarte PET](https://www.geodienste.ch/services/klimakarte_physiologisch_aequivalente_temperatur/info)
+- [geodienste.ch – Klimakarte PET (auch OW Engelberg)](https://www.geodienste.ch/services/klimakarte_physiologisch_aequivalente_temperatur/info)
 - [SITN Neuchâtel – Géoportail](https://sitn.ne.ch)

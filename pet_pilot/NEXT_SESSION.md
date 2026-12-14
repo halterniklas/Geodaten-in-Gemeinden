@@ -41,8 +41,8 @@ Alle Zwischendaten liegen unter `/home/user/data` und gehen verloren, wenn der C
    python pet_pilot/prep_area2.py chur 3901 2756000 1188000 2762000 1194500 none none chur/base
    ```
    Habitat Map (BAFU Lebensraumkarte) pro Kanton von
-   `https://data.geo.admin.ch/ch.bafu.lebensraumkarte-schweiz/lebensraumkarte-schweiz_<kt>/lebensraumkarte-schweiz_<kt>_2056.gdb`
-   (`<kt>` = `ne`, `gr`; Datei ist ein ZIP, entpacken), dann
+   `https://data.geo.admin.ch/ch.bafu.lebensraumkarte-schweiz/lebensraumkarte-schweiz_<kt>/lebensraumkarte-schweiz_<kt>_2056.gdb.zip`
+   (`<kt>` = `ne`, `gr`, `ow`; ZIP entpacken), dann
    `python pet_zuerich/model/prep_lrk.py <HabitatMap.gdb> <ort>/base.npz <ort>/base_lrk.npz`.
 3. **Stationsdaten** (SwissMetNet, Stundenwerte) für NEU und CHU:
    `https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/<stn>/ogd-smn_<stn>_t_historical_2020-2029.csv` und
@@ -55,7 +55,19 @@ Alle Zwischendaten liegen unter `/home/user/data` und gehen verloren, wenn der C
    python pet_pilot/make_tgrid.py <Station E> <Station N> <xmin> <ymin> <xmax> <ymax> <out.tif> <Station-CSVs>
    ```
    (Koordinaten der Orte und Stationen: `SITES` in `run_pilot.py`.)
-5. **Pilot rechnen**: `python pet_pilot/run_pilot.py <stage>` für `variants`, `select`, `ens`, `grid`, `nepoints`,
+5. **Engelberg (v8, alpin)**: Kantonskarte OW von geodienste.ch (5 m, aus den Farben decodiert), Station ENG:
+   ```
+   python pet_pilot/fetch_pet_geodienste.py ow 2671500 1183500 2677500 1188000 5 /home/user/data/pilot/eng/ref pet_ow
+   python pet_pilot/download_bbox.py 2671500 1183500 2677500 1188000 eng
+   python pet_zuerich/model/sentinel2_ndvi.py 2671500 1183500 2677500 1188000 2025-06-15/2025-08-31 eng/ndvi_s2_2025.tif 5 5
+   python pet_pilot/prep_area2.py eng 1402 2671509 1183592 2677409 1187992 eng/ref pet_ow eng/base
+   python pet_zuerich/model/prep_lrk.py lrk_ow/HabitatMap_v1_2_20251211_OW.gdb eng/base.npz eng/base_lrk.npz
+   python pet_pilot/make_tgrid.py 2674162 1186069 2671500 1183500 2677500 1188000 eng/tgrid_dT.tif ogd-smn_eng_t_*.csv
+   ```
+   Sentinel-2-NDVI (`sentinel2_ndvi.py`) braucht jeder neue Ort, auch NE und Chur (fehlte oben).
+   Dann `python pet_pilot/run_v8.py <stage>` für `points`, `variants`, `select`, `engtest`, `ens`, `grid`, `final`
+   und `v8_figures.py` (etwa 2 Stunden).
+6. **Pilot rechnen**: `python pet_pilot/run_pilot.py <stage>` für `variants`, `select`, `ens`, `grid`, `nepoints`,
    `final` (nacheinander, nicht parallel: alle Stufen schreiben `pilot_results.json`), dann `pilot_figures.py`.
    Dauer etwa 2 Stunden. Lange Läufe mit `setsid nohup … & disown` starten.
 
@@ -63,10 +75,16 @@ Alle Zwischendaten liegen unter `/home/user/data` und gehen verloren, wenn der C
 
 - **Gebiet:** Siedlungsgebiet (Arealstatistik) plus Puffer, 10 m, kantonsweise in Kacheln von etwa 5 × 5 km.
   Höhenmodelle pro Kachel laden, verarbeiten, wieder löschen (nur reduzierte Stapel behalten).
-- **Modell:** E8p-Parameter (`tau_veg` 0.1, `dmax_large` 3.0, `wind_scale` 0.85) plus TmaxD-Feld (`ta_grid`),
-  Wetter jeweils von der nächsten SwissMetNet-Station mit Strahlungsmessung.
-- **Tuning:** Raster für `tau_veg` und `dmax_large` erweitern (beide lagen im Pilot am Rand), Training auf 70 %
-  der Punkte in Kantonen mit Referenzkarte, Test auf 30 % und auf ganz zurückgehaltenen Kantonen.
+- **Modell: E9** (Konfiguration in `results/v8_results.json`, Schlüssel `E9_cfg`): E8p plus TmaxD-Feld (`ta_grid`),
+  grössenabhängiger Wasserterm (`wg_shore` 6.7, `wg_amp` 10.4, `wg_L` 420, `wg_p` 0.75), Waldterm `forest_off` −0.5,
+  `dmax_large` 3.5. Wetter jeweils von der nächsten SwissMetNet-Station mit Strahlungsmessung.
+- **Wasserterm im Landeslauf:** die Halbbreite eines Gewässers wird heute aus der Kachel berechnet. In Kacheln werden
+  grosse Seen abgeschnitten → Halbbreite aus den ganzen swissTLM3D-Seeflächen vorab berechnen.
+- **Alpine Lagen:** in Engelberg ist E9 klar schlechter (R² 0.62, +1.4 K) als im Mittelland (0.68–0.82). Das Modell
+  ist im Talboden zu kühl und an den Hängen zu warm; weder Lapse-Rate noch Wald-Höhenterm helfen. Alpine Karten
+  vorerst als „ungeprüft/gröber“ kennzeichnen.
+- **Tuning:** `dmax_large` lag wieder am Rand (3.5) → Raster erweitern. Training auf 70 % der Punkte in Kantonen
+  mit Referenzkarte, Test auf 30 % und auf ganz zurückgehaltenen Kantonen.
 - **Referenzkarten:** frei per WMS auf geodienste.ch für AG, BE, BS, FR, LU, NW, OW, SO, SZ, UR, VD, ZG, ZH;
   Neuchâtel über SITN; BL über den Kanton; GR erst Ende 2027. Nur Karten mit klar lesbaren Klassen oder Werten
   nutzen (UR ohne Werte, ausgelassen).
@@ -76,6 +94,8 @@ Alle Zwischendaten liegen unter `/home/user/data` und gehen verloren, wenn der C
 
 ## Offene Punkte für den Benutzer
 
-- Welche Kantone als Test ganz zurückhalten? (Vorschlag: NE und ein alpiner Kanton mit Karte, z. B. OW oder NW.)
-- Wassertemperatur: Wasser bleibt in NE 2.8 K zu warm. Eigener Term pro See oder belassen?
+- Welche Kantone als Test ganz zurückhalten? NE, ZH, BL und OW (Engelberg) sind schon im Training.
+  Vorschlag: einen Kanton im Mittelland (z. B. LU oder AG) und einen alpinen (z. B. NW oder BE Oberland).
+- Alpine Lagen: ein eigener Term für Hang und Talboden (Kaltluft, Talwind) wäre nötig; eine Idee dafür muss erst
+  an mehreren alpinen Orten geprüft werden.
 - Laufzeit: der Landeslauf braucht mehrere Sessions; nach jedem Kanton hochladen und committen.

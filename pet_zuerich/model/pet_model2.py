@@ -51,7 +51,7 @@ DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_sma
                    water=False, dt_water=2.0, lst_sealed=False, k_lst=0.30, lawn_dtg_scale=1.0, sealed_dtg_scale=1.0,
                    subgrid_mix=False, tau_veg=0.03, wind_scale=1.0, ta_offset=0.0, lapse=0.0065,
                    wg_shore=0.0, wg_amp=0.0, wg_L=300.0, fetch_cut=0.0, fetch_L=30.0, rail_dtg_scale=1.0,
-                   ta_grid="")
+                   ta_grid="", wg_p=0.0, forest_off=0.0, forest_L=100.0, forest_lapse=0.0)
 # ta_grid: optional GeoTIFF (LV95, ~1 km) of the air-temperature difference to the station on the scenario days from
 #          a gridded MeteoSwiss analysis (pet_pilot/make_tgrid.py). If set, Ta = station Ta + dT_grid (bilinear) and the
 #          lapse rate only corrects the height difference between the cell and its 1 km neighbourhood mean (the grid
@@ -65,6 +65,14 @@ DEFAULT_CFG = dict(trees="lrk", local=1.0, dmax_small=1.5, dmax_large=3.0, A_sma
 #           nearest vegetation/water). E6 heats the interior of large sealed areas more steeply than the canton map
 #           (horizontal mixing of the air, which a point model lacks, flattens the gradient).
 #   rail_dtg_scale: ground heating of track ballast relative to the default (E6 tracks ~2 K warmer than the canton).
+#   wg_p:   the gradient length grows with the size of the water body: L = wg_L * (half-width / 1 km) ** wg_p
+#           (half-width = largest distance to the shore within the water body, limited to 20 m - 5 km); 0 = fixed L.
+#           Fitted on the water cells of the training maps (ZH, MST, NE): narrow rivers reach their mid value within a
+#           few tens of metres, Lake Neuchatel only after ~1.5 km (pet_pilot/run_v8.py).
+# forest terms (v8): inside closed canopy, weighted by w = 1 - exp(-d_in / forest_L) (0 at the edge, 1 deep inside):
+#   Ta += w * (forest_off - forest_lapse * max(z - z_station, 0)). forest_off: level of the forest interior; forest_lapse:
+#   extra cooling of forests above the station (canton maps on slopes, e.g. NE, cool faster with height than open land).
+#   Applied before the canopy cooling, so both add up.
 # ta_offset: shift of the scenario air temperature [K] (the reference model's "typical clear calm summer day" need not
 #            equal the station median of the selected days); 0 for every Zurich variant.
 # lapse: vertical air-temperature gradient used to move the station Ta to the cell height [K/m] (standard 0.0065; at
@@ -247,12 +255,22 @@ def main():
     if a.variant == "X" and (cfg["wg_shore"] or cfg["wg_amp"]):
         from scipy.ndimage import distance_transform_edt as _edt
         dsh = _edt(water) * res
-        Ta = np.where(water, Ta - cfg["wg_shore"] + cfg["wg_amp"] * (1 - np.exp(-dsh / cfg["wg_L"])), Ta).astype(np.float32)
+        wL = cfg["wg_L"]
+        if cfg["wg_p"]:
+            from scipy.ndimage import label as _lab, maximum as _max
+            lab_, n_ = _lab(water)
+            Wh = np.asarray(_max(dsh, lab_, index=np.arange(n_ + 1)))[lab_]      # half-width of each water body
+            wL = cfg["wg_L"] * np.clip(Wh / 1000.0, 0.02, 5.0) ** cfg["wg_p"]
+        Ta = np.where(water, Ta - cfg["wg_shore"] + cfg["wg_amp"] * (1 - np.exp(-dsh / wL)), Ta).astype(np.float32)
     if a.variant == "X" and cfg["fetch_cut"]:
         from scipy.ndimage import distance_transform_edt as _edt
         sealed_ = (cls == 1) | (cls == 5)
         dgr = _edt(~(np.isin(cls, [2, 3, 4, 6]))) * res
         Ta = np.where(sealed_, Ta - cfg["fetch_cut"] * (1 - np.exp(-dgr / cfg["fetch_L"])), Ta).astype(np.float32)
+    if a.variant == "X" and (cfg["forest_off"] or cfg["forest_lapse"]):
+        from scipy.ndimage import distance_transform_edt as _edt
+        w_in = 1 - np.exp(-_edt(tree) * res / cfg["forest_L"])                 # 0 at the forest edge -> 1 deep inside
+        Ta = (Ta + w_in * (cfg["forest_off"] - cfg["forest_lapse"] * np.maximum(z0 - alt, 0))).astype(np.float32)
     dTa_evap = np.zeros_like(Ta)
     if a.variant in "EF":
         k20, k150 = max(1, int(round(40 / res)) | 1), max(1, int(round(300 / res)) | 1)
