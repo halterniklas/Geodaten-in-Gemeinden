@@ -63,6 +63,10 @@ for y in range(2025, 2016, -1):
         break
     with rasterio.open(VHM.format(y=y)) as s:
         win = from_bounds(xmin, ymin, xmax, ymax, s.transform).round_offsets().round_lengths()
+        # cheap probe on the overviews: skip a flight year without any data in this area (most years for one area)
+        pr = s.read(1, window=win, boundless=True, fill_value=-9999, out_shape=(max(1, H // 20), max(1, W // 20)))
+        if not ((pr > -1000) & np.isfinite(pr)).any():
+            continue
         a = s.read(1, window=win, boundless=True, fill_value=-9999)[: H * 5, : W * 5]
     ok = (a > -1000) & np.isfinite(a)
     b = np.where(ok, a, 0).reshape(H, 5, W, 5); okc = ok.reshape(H, 5, W, 5).mean(axis=(1, 3)) > 0.5

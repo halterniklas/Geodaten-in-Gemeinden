@@ -9,7 +9,7 @@ data.geo.admin.ch (collection ch.bafu.lebensraumkarte-schweiz), layers
 The geoportal layer 'Lebensraumkarte - Gehoelze' (ch.bafu.lebensraumkarte-schweiz_gehoelze) shows these.
 Polygons are rasterised at 0.5 m and aggregated to the 2.5 m base grid as cover fractions; crown heights
 (MAX_HGHT) are kept as per-cell maximum.
-Usage: prep_lrk.py <HabitatMap.gdb[,more.gdb]> <base.npz> <out base_lrk.npz>
+Usage: prep_lrk.py <HabitatMap.gdb[,more.gdb]> <base.npz> <out base_lrk.npz> [need.npy]
 """
 import sys, time
 import numpy as np
@@ -18,6 +18,7 @@ from rasterio.features import rasterize
 from rasterio.transform import Affine
 
 gdb, base, out = sys.argv[1:4]
+NEED = np.load(sys.argv[4]) if len(sys.argv) > 4 else None    # optional 2.5 m mask: only 1 km blocks touching it
 z = dict(np.load(base)); T = z["transform"]; H, W = z["dsm"].shape
 x0, y0 = T[2], T[5]; X1, Y0 = x0 + W * 2.5, y0 - H * 2.5
 bb = (x0, Y0, X1, y0)
@@ -41,6 +42,8 @@ hmax = {k: np.zeros((H, W), np.float32) for k in ("lrk_tree_h", "lrk_bush_h")}
 for r0 in range(0, H, TILE):
     for c0 in range(0, W, TILE):
         h, w = min(TILE, H - r0), min(TILE, W - c0)
+        if NEED is not None and not NEED[r0:r0 + h, c0:c0 + w].any():
+            continue
         tx, ty = x0 + c0 * 2.5, y0 - r0 * 2.5
         tbox = (tx, ty - h * 2.5, tx + w * 2.5, ty)
         tr = Affine(0.5, 0, tx, 0, -0.5, ty); shp = (h * F, w * F)
@@ -61,6 +64,6 @@ for r0 in range(0, H, TILE):
                 hmax[hkey][r0:r0 + h, c0:c0 + w] = hh.reshape(h, F, w, F).max(axis=(1, 3))
     print(time.strftime("%X"), f"row {r0}/{H}", flush=True)
 z.update(cov); z.update(hmax)
-np.savez_compressed(out, **z)
+(np.savez if NEED is not None else np.savez_compressed)(out, **z)   # national run: uncompressed, deleted after the tile
 c = z["city"].astype(bool)
 print({k: round(float(v[c].mean()) * 100, 2) for k, v in cov.items()})

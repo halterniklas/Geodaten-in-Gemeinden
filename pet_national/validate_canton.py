@@ -33,10 +33,14 @@ def load(r):
 
 
 def ref_on(tr, shape, r):
-    """reference class middle on the model grid: 5 m nearest, then 2x2 mean (all valid) for 10 m"""
-    with rasterio.open(f"{REFP}_mid_5m.tif") as s:
-        f = r // 5
-        tr5 = Affine(5, 0, tr.c, 0, -5, tr.f); a = np.full((shape[0] * f, shape[1] * f), np.nan, np.float32)
+    """reference class middle on the model grid. Native 5 m map: nearest onto 5 m, then 2x2 mean (all valid) for 10 m;
+    native 10 m map (e.g. LU): nearest onto the model grid directly"""
+    import os
+    nat = 5 if os.path.exists(f"{REFP}_mid_5m.tif") else 10
+    f = max(r // nat, 1)
+    with rasterio.open(f"{REFP}_mid_{nat}m.tif") as s:
+        rr_ = r // f
+        tr5 = Affine(rr_, 0, tr.c, 0, -rr_, tr.f); a = np.full((shape[0] * f, shape[1] * f), np.nan, np.float32)
         reproject(s.read(1), a, src_transform=s.transform, src_crs=s.crs, dst_transform=tr5, dst_crs="EPSG:2056",
                   resampling=Resampling.nearest, src_nodata=np.nan, dst_nodata=np.nan)
     if f == 1:
@@ -59,6 +63,8 @@ def settle_mask(tr, shape, r):
 out = {}
 rng = np.random.default_rng(9)
 for r in (10, 5):
+    if not (D / f"pet_full_{r}m.npy").exists():
+        continue
     pet, tr = load(r); ref = ref_on(tr, pet.shape, r); mask = settle_mask(tr, pet.shape, r)
     valid = mask & np.isfinite(ref) & np.isfinite(pet)
     rr, cc = spaced_points(valid, r, 50.0, rng=rng)

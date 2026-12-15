@@ -51,22 +51,25 @@ def cog(path, arr, tr, dtype, nodata, tags, desc=None):
     tmp.unlink()
 
 
-def feather(r, guard=250.0, ramp=1000.0):
+HALO = 300.0
+
+
+def feather(r, guard=200.0, ramp=300.0):
     """mosaic of the whole tiles (5 km core + 1 km halo) with linear weights that rise from 0 at <guard> m inside the
-    tile edge to 1 at <guard + ramp> m: neighbouring tiles are blended across their overlap, so steps from the
+    tile edge to 1 at <guard + ramp> m (halo 300 m: at the core edge both tiles weigh 1/3): neighbouring tiles are blended across their overlap, so steps from the
     per-tile scenario or from edge effects (sky view, shading) do not show as seams"""
     fs = sorted(glob.glob(str(D / f"tiles/*/full_{r}m.tif")))
     xs, ys = [], []
     for f in fs:
         with rasterio.open(f) as s_:
             b = s_.bounds; xs += [b.left, b.right]; ys += [b.bottom, b.top]
-    x0, x1, y0, y1 = min(xs) + 1000, max(xs) - 1000, min(ys) + 1000, max(ys) - 1000
+    x0, x1, y0, y1 = min(xs) + HALO, max(xs) - HALO, min(ys) + HALO, max(ys) - HALO
     H, W = int(round((y1 - y0) / r)), int(round((x1 - x0) / r))
     from rasterio.transform import from_origin as fo
-    acc = np.zeros((5, H, W)); wsum = np.zeros((H, W))
+    acc = np.zeros((5, H, W), np.float32); wsum = np.zeros((H, W), np.float32)
     for f in fs:
         with rasterio.open(f) as s_:
-            a_ = s_.read().astype(np.float64); n = a_.shape[1]
+            a_ = s_.read().astype(np.float32); n = a_.shape[1]
             d = (np.minimum(np.arange(n), np.arange(n)[::-1]) + 0.5) * r
             w1 = np.clip((d - guard) / ramp, 0, 1); w = np.minimum(w1[:, None], w1[None, :])
             r0, c0 = int(round((y1 - s_.bounds.top) / r)), int(round((s_.bounds.left - x0) / r))

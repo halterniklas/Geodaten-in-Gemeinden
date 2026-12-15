@@ -173,7 +173,9 @@ def main():
 
     dsm, dtm = g("dsm"), g("dtm")
     nodata = ~(np.isfinite(dsm) & np.isfinite(dtm))           # outside the downloaded tiles
-    fill = float(np.nanmedian(dtm)); dtm = np.where(nodata, fill, dtm); dsm = np.where(nodata, dtm, dsm)
+    # no terrain model -> flat fill; no surface model only (blocks skipped in the national run) -> bare terrain, so that
+    # skipped blocks do not create artificial walls; both cases get no PET
+    fill = float(np.nanmedian(dtm)); dtm = np.where(np.isfinite(dtm), dtm, fill); dsm = np.where(np.isfinite(dsm), dsm, dtm)
     ndsm = np.clip(dsm - dtm, 0, None)
     bfrac, wfrac, rfrac = g("building"), g("water"), g("rail")
     ndvi = np.nan_to_num(g("ndvi")); lst = g("lst")
