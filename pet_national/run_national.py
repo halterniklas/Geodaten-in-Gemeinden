@@ -254,6 +254,7 @@ def main():
     if "zg" in ORDER and not (ROOT / "zg" / "ref").exists():
         (ROOT / "zg").mkdir(exist_ok=True); os.symlink("/home/user/data/nat/zg/ref", ROOT / "zg" / "ref")
     nxt = None
+    dec_started = False
     for i, a in enumerate(ORDER):
         if (ROOT / "STOP").exists():
             log("STOP file found, ending"); return
@@ -272,8 +273,8 @@ def main():
         if a == "zg" and not status["zg"].get("check_passed"):
             if not zug_check():
                 log("Zug check FAILED, national run stopped"); save("_run", stopped="zug_check"); return
-        if a == "zg" or (i == 0 and status.get("zg", {}).get("check_passed")):
-            threading.Thread(target=decode_refs, daemon=True).start()
+        if not dec_started and (a == "zg" or status.get("zg", {}).get("check_passed")):   # also on a resumed run
+            threading.Thread(target=decode_refs, daemon=True).start(); dec_started = True
         for b in VALIDATE:
             validate(b)
         cleanup_lrk(ORDER[i + 1:])
