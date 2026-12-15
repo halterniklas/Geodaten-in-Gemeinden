@@ -58,5 +58,5 @@ wenn der Container endet, und lassen sich mit den Skripten im Repo jederzeit neu
 
 ## Stand des PET-Projekts
 
-Siehe `pet_pilot/README.md` (Pilot Schweiz, Dezember 2026) und `pet_pilot/NEXT_SESSION.md`
+Siehe `pet_pilot/README.md` (Pilot Schweiz, Dezember 2026), `pet_national/README.md` (Testlauf Zug) und `pet_pilot/NEXT_SESSION.md`
 (Ablauf und Start-Prompt für den nächsten Lauf).

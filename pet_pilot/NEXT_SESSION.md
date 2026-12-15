@@ -73,30 +73,42 @@ Alle Zwischendaten liegen unter `/home/user/data` und gehen verloren, wenn der C
 
 ## Plan Landeslauf
 
-- **Gebiet:** Siedlungsgebiet (Arealstatistik) plus Puffer, 10 m, kantonsweise in Kacheln von etwa 5 × 5 km.
-  Höhenmodelle pro Kachel laden, verarbeiten, wieder löschen (nur reduzierte Stapel behalten).
-- **Modell: E10-nogrid** (Konfiguration in `results/v9_results.json`, `extra` → `E10-nogrid` → `cfg`): E9 mit
-  Hangexposition (`aspect_k` 1.5) und Station + 0.65 K/100 m statt TmaxD-Feld. Zur Herkunft: E9: E8p plus TmaxD-Feld (`ta_grid`),
-  grössenabhängiger Wasserterm (`wg_shore` 6.7, `wg_amp` 10.4, `wg_L` 420, `wg_p` 0.75), Waldterm `forest_off` −0.5,
-  `dmax_large` 3.5. Wetter jeweils von der nächsten SwissMetNet-Station mit Strahlungsmessung.
-- **Wasserterm im Landeslauf:** die Halbbreite eines Gewässers wird heute aus der Kachel berechnet. In Kacheln werden
-  grosse Seen abgeschnitten → Halbbreite aus den ganzen swissTLM3D-Seeflächen vorab berechnen.
-- **Alpine Lagen:** in Engelberg ist E9 klar schlechter (R² 0.62, +1.4 K) als im Mittelland (0.68–0.82). Das Modell
-  ist im Talboden zu kühl und an den Hängen zu warm; weder Lapse-Rate noch Wald-Höhenterm helfen. Alpine Karten
-  vorerst als „ungeprüft/gröber“ kennzeichnen.
-- **Tuning:** `dmax_large` lag wieder am Rand (3.5) → Raster erweitern. Training auf 70 % der Punkte in Kantonen
-  mit Referenzkarte, Test auf 30 % und auf ganz zurückgehaltenen Kantonen.
-- **Referenzkarten:** frei per WMS auf geodienste.ch für AG, BE, BS, FR, LU, NW, OW, SO, SZ, UR, VD, ZG, ZH;
-  Neuchâtel über SITN; BL über den Kanton; GR erst Ende 2027. Nur Karten mit klar lesbaren Klassen oder Werten
-  nutzen (UR ohne Werte, ausgelassen).
-- **Speicher:** Karten pro Kanton in `PET-Modell/<Lauf-Name>` (Connector, unter 7 MB je Datei; sonst Kacheln).
-  Dateiverweise funktionieren nur für Dateien **im Repo-Ordner** (z. B. `pet_pilot/export/`, durch `.gitignore` von
-  git ausgeschlossen), nicht aus `/home/user/data`.
+Stand: Testlauf Zug fertig (`pet_national/README.md`). Die Kette ist bereit; Modell **E10** (`pet_national/cfg_E10.json`,
+das Raster v10 brachte keine Verbesserung).
+
+Pro Kanton (Kantonsnummer `<kt>`, Arbeitsordner `/home/user/data/nat/<kürzel>`, Stationen in `/home/user/data/nat/smn`):
+
+```
+python pet_national/scenario_national.py hotdays /home/user/data/nat/smn          # einmal für alle
+python pet_national/scenario_national.py stations <kt> /home/user/data/nat/smn
+python pet_national/mask_tiles.py <kt> /home/user/data/nat/<kürzel>
+python pet_national/water_fields.py <kt> /home/user/data/nat/<kürzel>/water
+python pet_zuerich/model/sentinel2_ndvi.py <bbox der Kacheln + 1 km> 2025-06-15/2025-08-31 <dir>/ndvi_s2_2025.tif 5 5
+# Habitatkarten des Kantons und der Nachbarkantone nach <dir>/lrk/ (…/lebensraumkarte-schweiz_<kt>_2056.gdb.zip)
+python pet_national/run_canton.py <kt> <dir> /home/user/data/nat/smn pet_national/cfg_E10.json 10
+python pet_national/finalize_canton.py <kt> <dir> /home/user/data/nat/smn <kürzel> 10
+```
+
+Die bbox für NDVI steht in `tiles.json` (kleinstes x0/y0 − 1000, grösstes x0/y0 + 6000). `run_canton.py` ist
+wiederaufnehmbar: fertige Kacheln werden übersprungen. Produkte unter `<dir>/products` → nach
+`pet_national/export/` kopieren (von git ausgeschlossen) → mit dem Connector nach `PET-Modell/<Lauf-Name>` hochladen.
+
+- **Umfang:** 6 150 km², 1 429 Kacheln, etwa 60 Stunden. Vorschlag: 4 Sessions parallel mit je einer Kantonsgruppe
+  (z. B. West: GE VD NE JU FR; Mitte: BE SO BS BL AG LU; Ost: ZH SH TG SG AR AI GL; Alpen/Süd: VS TI GR UR SZ OW NW ZG).
+- **Validierung:** gegen jede Kantonskarte auf geodienste.ch, die lesbar ist (`fetch_pet_geodienste.py`, native
+  Auflösung zuerst prüfen; Zug 5 m). Test-Kantone ohne Tuning: LU oder AG (Mittelland), NW oder BE Oberland (alpin).
+  Keine weitere Anpassung des Modells nach diesen Tests.
+- **Bekannt:** Die Kantonskarten unterscheiden sich untereinander (Zug: Wald 29 °C, Zürich: Wald 24 °C; Zug gesamt
+  +1.8 K über dem Modell; Engelberg −1.2 K). Eine Landeskarte kann nicht jede Kantonskarte genau treffen.
+- **Speicher:** pro Kanton unter 5 GB Zwischendaten; Dateiverweise für den Upload nur aus dem Repo-Ordner.
+
+Zug neu erzeugen: obige Befehle mit `<kt>` 9, Kürzel `zg`, Referenz
+`fetch_pet_geodienste.py zg <x0> <y0> <x0+5000> <y0+5000> 5 ref/t_<x0>_<y0> zg` je Kachel, dann Mosaik nach
+`ref/zg_{mid,lo,hi}_5m.tif` und `validate_canton.py 9 <dir> <dir>/ref/zg zg`.
 
 ## Offene Punkte für den Benutzer
 
-- Welche Kantone als Test ganz zurückhalten? NE, ZH, BL und OW (Engelberg) sind schon im Training.
-  Vorschlag: einen Kanton im Mittelland (z. B. LU oder AG) und einen alpinen (z. B. NW oder BE Oberland).
+- Test-Kantone bestätigen (Vorschlag LU oder AG, NW oder BE Oberland) und Kantonsgruppen für parallele Sessions.
 - Alpine Lagen: ein eigener Term für Hang und Talboden (Kaltluft, Talwind) wäre nötig; eine Idee dafür muss erst
   an mehreren alpinen Orten geprüft werden.
 - Laufzeit: der Landeslauf braucht mehrere Sessions; nach jedem Kanton hochladen und committen.

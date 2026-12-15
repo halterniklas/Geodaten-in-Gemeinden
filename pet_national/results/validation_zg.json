@@ -1,0 +1,194 @@
+{
+ "10m": {
+  "n": 35619,
+  "R2": 0.4451,
+  "MAE": 2.9421,
+  "RMSE": 3.6365,
+  "bias": -1.8428,
+  "C_index": 0.8164,
+  "AUC_stark_35": 0.8863,
+  "AUC_cool_lt23": 0.9379,
+  "kappa_quadratic": 0.7115,
+  "class_acc": 0.5674,
+  "class_within1": 0.9783,
+  "loss_Huber_1K": 2.4764,
+  "loss_heatwarning": 26.073,
+  "share_valid_ref_in_area": 0.918
+ },
+ "by_class_10m": {
+  "sealed/open": {
+   "n": 5832,
+   "bias": -1.11,
+   "MAE": 2.67
+  },
+  "lawn": {
+   "n": 20804,
+   "bias": -1.15,
+   "MAE": 2.49
+  },
+  "water": {
+   "n": 1700,
+   "bias": -1.35,
+   "MAE": 1.75
+  },
+  "trees": {
+   "n": 6894,
+   "bias": -4.77,
+   "MAE": 4.86
+  },
+  "tracks": {
+   "n": 106,
+   "bias": 0.34,
+   "MAE": 2.36
+  },
+  "bushes": {
+   "n": 283,
+   "bias": -0.45,
+   "MAE": 2.23
+  }
+ },
+ "by_elevation_10m": {
+  "0-450 m": {
+   "n": 13805,
+   "bias": -1.92,
+   "MAE": 2.96
+  },
+  "450-600 m": {
+   "n": 6904,
+   "bias": -2.34,
+   "MAE": 3.09
+  },
+  "600-800 m": {
+   "n": 8718,
+   "bias": -1.52,
+   "MAE": 2.82
+  },
+  "800-1200 m": {
+   "n": 6192,
+   "bias": -1.57,
+   "MAE": 2.92
+  }
+ },
+ "by_quality_flag_10m": {
+  "no flag": {
+   "n": 12934,
+   "MAE": 2.92,
+   "bias": -1.93
+  },
+  "strong relief": {
+   "n": 3347,
+   "MAE": 2.79,
+   "bias": -1.13
+  },
+  "station far": {
+   "n": 1510,
+   "MAE": 2.68,
+   "bias": -1.56
+  },
+  "outside product mask (small clusters, 100-200 m ring)": {
+   "n": 18410,
+   "MAE": 3.0,
+   "bias": -1.91
+  }
+ },
+ "10m_inside_product_mask": {
+  "n": 17209,
+  "R2": 0.3887,
+  "MAE": 2.8841,
+  "RMSE": 3.607,
+  "bias": -1.7736,
+  "C_index": 0.7734,
+  "AUC_stark_35": 0.8693,
+  "AUC_cool_lt23": 0.9761,
+  "kappa_quadratic": 0.6492,
+  "class_acc": 0.5804,
+  "class_within1": 0.9744,
+  "loss_Huber_1K": 2.418,
+  "loss_heatwarning": 29.2865
+ },
+ "10m_bias_removed": {
+  "R2": 0.5876,
+  "MAE": 2.492,
+  "r": 0.8107,
+  "mean_bias_removed": -1.843
+ },
+ "heatclass_confusion_10m": {
+  "rows_reference_cols_model": [
+   "<23",
+   "23-29",
+   "29-35",
+   "35-41",
+   ">=41"
+  ],
+  "matrix": [
+   [
+    46,
+    43,
+    1,
+    0,
+    0
+   ],
+   [
+    2046,
+    3238,
+    400,
+    55,
+    0
+   ],
+   [
+    215,
+    2410,
+    5964,
+    2392,
+    0
+   ],
+   [
+    6,
+    350,
+    4169,
+    10876,
+    55
+   ],
+   [
+    0,
+    14,
+    129,
+    3124,
+    86
+   ]
+  ],
+  "exact": 0.567,
+  "within1": 0.978
+ },
+ "100m": {
+  "n": 11862,
+  "R2": 0.579,
+  "MAE": 2.4002,
+  "RMSE": 2.884,
+  "bias": -1.788,
+  "C_index": 0.8466,
+  "AUC_stark_35": 0.9351,
+  "AUC_cool_lt23": 0.9617,
+  "kappa_quadratic": 0.7431,
+  "class_acc": 0.6578,
+  "class_within1": 0.9993,
+  "loss_Huber_1K": 1.9407,
+  "loss_heatwarning": 17.8372
+ },
+ "5m": {
+  "n": 32796,
+  "R2": 0.3526,
+  "MAE": 3.1008,
+  "RMSE": 4.0182,
+  "bias": -1.9045,
+  "C_index": 0.8138,
+  "AUC_stark_35": 0.8709,
+  "AUC_cool_lt23": 0.9316,
+  "kappa_quadratic": 0.6851,
+  "class_acc": 0.581,
+  "class_within1": 0.9575,
+  "loss_Huber_1K": 2.6347,
+  "loss_heatwarning": 33.9187,
+  "share_valid_ref_in_area": 0.957
+ }
+}
