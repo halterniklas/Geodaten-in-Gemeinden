@@ -71,6 +71,41 @@ Alle Zwischendaten liegen unter `/home/user/data` und gehen verloren, wenn der C
    `final` (nacheinander, nicht parallel: alle Stufen schreiben `pilot_results.json`), dann `pilot_figures.py`.
    Dauer etwa 2 Stunden. Lange Läufe mit `setsid nohup … & disown` starten.
 
+## Neuer Container: Grunddaten und Pakete
+
+Ein neuer Cloud-Container hat weder `/home/user/data` noch die Python-Pakete. Aufbau (getestet am 15.12.2026,
+rund 30 Minuten, davon etwa 20 Minuten Landsat-LST; Python 3.13):
+
+```
+pip install rasterio geopandas pyogrio shapely pyproj scipy pandas numpy xarray netCDF4 pvlib pythermalcomfort \
+            planetary-computer pystac-client pillow matplotlib scikit-learn
+mkdir -p /home/user/data/{boundary,areal,pet2/src/tlm,output,dl,logs,nat/smn}
+cd /home/user/data/dl
+# swissBOUNDARIES3D (Kantone, Gemeinden) -> boundary/swissBOUNDARIES3D_1_5_LV95_LN02.gpkg
+curl -LO https://data.geo.admin.ch/ch.swisstopo.swissboundaries3d/swissboundaries3d_2026-01/swissboundaries3d_2026-01_2056_5728.gpkg.zip
+unzip swissboundaries3d_2026-01_2056_5728.gpkg.zip -d ../boundary
+# Arealstatistik (BFS) -> areal/arealstatistik_2056.csv
+curl -LO https://data.geo.admin.ch/ch.bfs.arealstatistik/arealstatistik/arealstatistik_2056.csv.zip
+unzip arealstatistik_2056.csv.zip -d ../areal
+# MeteoSwiss Stationsliste -> pet2/src/meta_stations.csv
+curl -L -o ../pet2/src/meta_stations.csv https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv
+# swissTLM3D 2026 (2.9 GB, entpackt 5.3 GB) -> pet2/src/tlm/swissTLM3D_2026_LV95_LN02.gdb
+curl -LO https://data.geo.admin.ch/ch.swisstopo.swisstlm3d/swisstlm3d_2026-02/swisstlm3d_2026-02_2056_5728.gdb.zip
+unzip swisstlm3d_2026-02_2056_5728.gdb.zip -d ../pet2/src/tlm   # Warnung "backslashes" ist harmlos
+rm *.zip
+# Landsat-LST Sommer 2022-2026 -> output/lst_jja_mean_30m.tif (Planetary Computer, ~20 min)
+python uhi/uhi_switzerland.py --data-dir /home/user/data/uhi_data --out-dir /home/user/data/output --workers 8
+# gemeinsame Hitzetage (lädt die Stationsdaten der 12 Referenzstationen) -> nat/smn/hot_days.csv (133 Tage)
+python pet_national/scenario_national.py hotdays /home/user/data/nat/smn
+# Kantonskarte Zug (geodienste.ch, 5 m) für den Zug-Check -> nat/zg/ref/zg_{mid,lo,hi}_5m.tif
+python pet_national/mask_tiles.py 9 /home/user/data/nat/zg_tmp
+python pet_national/fetch_ref_canton.py zg 9 /home/user/data/nat/zg_tmp/tiles.json 5 /home/user/data/nat/zg/ref
+```
+
+Alles Weitere (Stationen je Kanton, swissSURFACE3D/swissALTI3D, Sentinel-2, Habitatkarten,
+Vegetationshöhenmodell) lädt `run_national.py` selbst. Start:
+`setsid nohup python pet_national/run_national.py /home/user/data/nat2 > /home/user/data/logs/national.log 2>&1 &`.
+
 ## Plan Landeslauf
 
 Stand: Testlauf Zug fertig (`pet_national/README.md`). Die Kette ist bereit; Modell **E10** (`pet_national/cfg_E10.json`,
