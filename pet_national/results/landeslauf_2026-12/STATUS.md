@@ -1,6 +1,6 @@
 # Landeslauf 2026-12: Stand je Kanton
 
-Automatisch aus `status.json` (Stand 2026-12-17 23:38 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
+Automatisch aus `status.json` (Stand 2026-12-17 23:52 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
 
 | Kanton | Kacheln | Fläche km² (Maske) | Rechenzeit min | km²/min | PET P50 °C | PET P95 °C | Anteil ≥ 35 °C | Validierung 10 m (R² / MAE / Bias) |
 |---|---|---|---|---|---|---|---|---|
@@ -22,3 +22,4 @@ Automatisch aus `status.json` (Stand 2026-12-17 23:38 UTC). Karten lokal in `pet
 | Tessin (TI) | 90 | 457.3 | 42.8 | 46.6 | 28.7 | 42.8 | 0.329 | – |
 | Wallis (VS) | 139 | 615.7 | 53.8 | 53.4 | 29.4 | 38.0 | 0.128 | – |
 | Bern (BE) | 226 | 1232.1 | 80.3 | 76.8 | 34.9 | 39.7 | 0.491 | – |
+| Solothurn (SO) | 57 | 340.1 | 12.2 | 37.0 | 36.6 | 40.3 | 0.679 | – |
