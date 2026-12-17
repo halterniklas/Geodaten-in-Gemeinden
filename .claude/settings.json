@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "mcp__Microsoft_365__sharepoint_upload_file"
+      "mcp__Microsoft_365__sharepoint_upload_file",
+      "mcp__claude-code-remote__get_environment",
+      "mcp__claude-code-remote__read_documentation"
     ]
   }
 }
