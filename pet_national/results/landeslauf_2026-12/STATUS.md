@@ -1,6 +1,6 @@
 # Landeslauf 2026-12: Stand je Kanton
 
-Automatisch aus `status.json` (Stand 2026-12-17 16:28 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
+Automatisch aus `status.json` (Stand 2026-12-17 16:36 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
 
 | Kanton | Kacheln | Fläche km² (Maske) | Rechenzeit min | km²/min | PET P50 °C | PET P95 °C | Anteil ≥ 35 °C | Validierung 10 m (R² / MAE / Bias) |
 |---|---|---|---|---|---|---|---|---|
@@ -9,3 +9,4 @@ Automatisch aus `status.json` (Stand 2026-12-17 16:28 UTC). Karten lokal in `pet
 | Nidwalden (NW) | 13 | 48.0 | 6.2 | 37.9 | 34.0 | 38.7 | 0.335 | 0.75 / 2.55 K / -0.66 K |
 | Obwalden (OW) | 21 | 60.2 | 9.8 | 37.7 | 34.9 | 40.0 | 0.493 | – |
 | Schwyz (SZ) | 43 | 175.6 | 20.7 | 45.0 | 33.1 | 38.7 | 0.234 | – |
+| Uri (UR) | 19 | 59.5 | 8.9 | 38.6 | 26.3 | 36.8 | 0.057 | – |
