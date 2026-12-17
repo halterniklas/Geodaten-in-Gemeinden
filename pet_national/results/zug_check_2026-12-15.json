@@ -1,0 +1,19 @@
+{
+ "zg": {
+  "check": {
+   "r2": true,
+   "mae": true,
+   "seams": true,
+   "speed": false
+  },
+  "seams": {
+   "edge_cols": 0.7933606505393982,
+   "other_cols": 0.7580862641334534,
+   "edge_rows": 0.6254004836082458,
+   "other_rows": 0.7112710475921631
+  },
+  "km2_per_min": 35.8,
+  "compute_min": 12.1,
+  "check_passed": false
+ }
+}
