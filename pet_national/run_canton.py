@@ -58,14 +58,14 @@ def fetch(coll, kind, e, n, dst):
     with lk:
         if dst.exists() or dst.with_suffix(".none").exists():
             return
-        for k in range(5):
+        for k in range(10):     # data.geo.admin.ch sometimes answers 503 for several minutes: back off up to ~15 min
             try:
                 b = stac_tile(coll, kind, e, n)
                 if b is None:
                     dst.with_suffix(".none").touch(); return
                 tmp = dst.with_suffix(".part"); urllib.request.urlretrieve(b[1], tmp); tmp.rename(dst); return
             except Exception as ex:
-                log("retry", dst.name, ex); time.sleep(5 + 10 * k)
+                log("retry", dst.name, ex); time.sleep(min(5 + 15 * k, 120))
         raise RuntimeError(dst)
 
 
