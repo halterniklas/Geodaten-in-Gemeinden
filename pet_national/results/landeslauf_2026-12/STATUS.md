@@ -1,6 +1,6 @@
 # Landeslauf 2026-12: Stand je Kanton
 
-Automatisch aus `status.json` (Stand 2026-12-17 18:53 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
+Automatisch aus `status.json` (Stand 2026-12-17 18:55 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
 
 | Kanton | Kacheln | Fläche km² (Maske) | Rechenzeit min | km²/min | PET P50 °C | PET P95 °C | Anteil ≥ 35 °C | Validierung 10 m (R² / MAE / Bias) |
 |---|---|---|---|---|---|---|---|---|
@@ -16,3 +16,4 @@ Automatisch aus `status.json` (Stand 2026-12-17 18:53 UTC). Karten lokal in `pet
 | Thurgau (TG) | 58 | 411.5 | 16.0 | 116.1 | 34.5 | 38.4 | 0.363 | – |
 | St. Gallen (SG) | 96 | 572.3 | 30.6 | 80.8 | 33.7 | 38.2 | 0.212 | – |
 | Appenzell A.Rh. (AR) | 20 | 73.9 | 5.7 | 74.4 | 31.6 | 35.6 | 0.021 | – |
+| Appenzell I.Rh. (AI) | 11 | 21.8 | 3.0 | 61.5 | 31.9 | 35.5 | 0.021 | – |

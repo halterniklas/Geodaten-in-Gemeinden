@@ -629,6 +629,30 @@
   "n_tiles": 11,
   "need_km2": 186,
   "mask_km2": 21.8,
-  "prepare_min": 3.8
+  "prepare_min": 3.8,
+  "computed": true,
+  "compute_min": 3.0,
+  "km2_per_min": 61.5,
+  "finalized": true,
+  "summary": {
+   "cells": 207274,
+   "area_km2": 21.6,
+   "pet_pct": [
+    19.6,
+    31.2,
+    31.9,
+    32.4,
+    35.5
+   ],
+   "class_share": {
+    "1": 0.126,
+    "2": 0.044,
+    "3": 0.808,
+    "4": 0.021,
+    "5": 0.0
+   }
+  },
+  "exported": true,
+  "uploaded": false
  }
 }
