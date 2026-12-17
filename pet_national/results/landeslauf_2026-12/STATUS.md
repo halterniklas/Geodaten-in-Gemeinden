@@ -1,6 +1,6 @@
 # Landeslauf 2026-12: Stand je Kanton
 
-Automatisch aus `status.json` (Stand 2026-12-17 17:16 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
+Automatisch aus `status.json` (Stand 2026-12-17 17:50 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
 
 | Kanton | Kacheln | Fläche km² (Maske) | Rechenzeit min | km²/min | PET P50 °C | PET P95 °C | Anteil ≥ 35 °C | Validierung 10 m (R² / MAE / Bias) |
 |---|---|---|---|---|---|---|---|---|
@@ -11,3 +11,4 @@ Automatisch aus `status.json` (Stand 2026-12-17 17:16 UTC). Karten lokal in `pet
 | Schwyz (SZ) | 43 | 175.6 | 20.7 | 45.0 | 33.1 | 38.7 | 0.234 | – |
 | Uri (UR) | 19 | 59.5 | 8.9 | 38.6 | 26.3 | 36.8 | 0.057 | – |
 | Zürich (ZH) | 89 | 1015.4 | 40.4 | 83.3 | 35.8 | 40.4 | 0.629 | – |
+| Aargau (AG) | 84 | 749.3 | 32.4 | 88.2 | 36.2 | 40.7 | 0.63 | – |
