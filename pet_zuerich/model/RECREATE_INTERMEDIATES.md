@@ -21,3 +21,20 @@ MeteoSwiss SMA station CSVs), `pet2/ndvi_s2_2025.tif`, `pet2/rgb/`, `pet3/base_r
 Order to rebuild everything from scratch: `run_all.sh` steps 1–4 → `prep_layers.py` → `prep_lrk.py` →
 `pet_model2.py` runs. Scripts that read the deleted files directly (only needed to redo the old v3/v4 reports):
 `final_eval.py`, `learn_figures_v5.py` (`pet3/feat/features_*_E.npz`).
+
+## 2026-12-17: `pet2/` deleted by mistake, `pet2/src/` rebuilt
+
+During the national run the whole `pet2/` folder was deleted, including `pet2/src/`, which the national
+pipeline still reads (`prep_area2.py`, `water_fields.py`, `scenario_national.py`). It was rebuilt like this:
+
+- swissTLM3D: download `https://data.geo.admin.ch/ch.swisstopo.swisstlm3d/swisstlm3d_2026-02/swisstlm3d_2026-02_2056_5728.gdb.zip`
+  (2.9 GB) into `pet2/src/` and extract **only** the system tables (a00000001–a00000008) and the three layers
+  the pipeline uses, to save disk (1.9 GB instead of 5.7 GB): `TLM_BODENBEDECKUNG` (a00000016),
+  `TLM_EISENBAHN` (a00000023), `TLM_GEBAEUDE_FOOTPRINT` (a00000027), into
+  `pet2/src/tlm/swissTLM3D_2026_LV95_LN02.gdb/`. Table numbers come from the `GDB_SystemCatalog` layer
+  (read via `/vsizip/`). Delete the zip afterwards.
+- `pet2/src/meta_stations.csv`: `https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv`.
+- The Zurich station CSVs (`ogd-smn_sma_t_*.csv`) for the old pilot scripts are re-downloaded on demand
+  (see `run_all.sh` step 2); the national run keeps its station files in `nat/smn/`.
+- `pet2/ndvi_s2_2025.tif` and `pet2/rgb/` (Zurich only) were lost too; rebuild with `sentinel2_ndvi.py`
+  (`run_all.sh` step 3) and `download_inputs.py` if the old Zurich scripts are needed again.
