@@ -1,0 +1,52 @@
+{
+ "10m": {
+  "cells": 9446163,
+  "area_km2": 1014.3,
+  "pet_pct": [
+   23.0,
+   29.1,
+   35.8,
+   36.7,
+   40.4
+  ],
+  "class_share": {
+   "1": 0.01,
+   "2": 0.238,
+   "3": 0.122,
+   "4": 0.624,
+   "5": 0.005
+  }
+ },
+ "quality_share": {
+  "alpine": 0.051,
+  "station_far": 0.003,
+  "input_gap": 0.001
+ },
+ "5m": {
+  "cells": 6771129,
+  "area_km2": 193.6,
+  "pet_pct": [
+   23.2,
+   26.1,
+   35.4,
+   37.3,
+   41.8
+  ],
+  "class_share": {
+   "1": 0.004,
+   "2": 0.398,
+   "3": 0.078,
+   "4": 0.491,
+   "5": 0.028
+  }
+ },
+ "tags": {
+  "model": "E10 (pet_model2.py variant X)",
+  "model_cfg": "{ \"subgrid_mix\": true, \"water\": true, \"lst_sealed\": true, \"dmax_large\": 3.5, \"L_in\": 15.0, \"tau_veg\": 0.1, \"wind_scale\": 0.85, \"lawn_dtg_scale\": 1.4, \"fetch_cut\": 2.0, \"fetch_L\": 20.0, \"rail_dtg_scale\": 1.0, \"wg_shore\": 6.7, \"wg_amp\": 10.4, \"wg_L\": 420.0, \"ta_grid\": \"\", \"wg_p\": 0.75, \"forest_off\": -0.5, \"lapse\": 0.0065, \"aspect_k\": 1.5, \"ta0_tif\": \"/home/user/data/nat/smn/ta0_1.tif\", \"water_tif\": \"/home/user/data/nat2/zh/water\"}",
+  "code_version": "08a787d",
+  "scenario": "typical hot summer day, 14:00 CEST",
+  "hot_days": "133 common days 2020-2026 (hot_days.csv sha256 941168bc673671ee)",
+  "stations": "ALT,BEZ,BIZ,BUS,CHZ,EBK,EGO,EIN,GLA,GOE,GUT,HAI,HLL,KLO,LEI,LUZ,MOA,MOE,PFA,REH,RUE,SHA,SMA,STG,TAE,WAE",
+  "source": "swisstopo swissSURFACE3D/swissALTI3D/swissTLM3D, BAFU/WSL habitat map + vegetation height, Copernicus Sentinel-2, Landsat 8/9 LST, MeteoSwiss SwissMetNet"
+ }
+}
