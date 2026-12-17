@@ -692,5 +692,57 @@
   },
   "exported": true,
   "uploaded": false
+ },
+ "gr": {
+  "prepared": true,
+  "neighbours": [
+   "gl",
+   "gr",
+   "sg",
+   "sz",
+   "ti",
+   "ur"
+  ],
+  "n_tiles": 165,
+  "need_km2": 2790,
+  "mask_km2": 428.7,
+  "prepare_min": 16.8,
+  "computed": true,
+  "compute_min": 58.9,
+  "km2_per_min": 47.3,
+  "finalized": true,
+  "summary": {
+   "cells": 4107290,
+   "area_km2": 428.5,
+   "pet_pct": [
+    16.1,
+    23.7,
+    29.1,
+    32.3,
+    37.4
+   ],
+   "class_share": {
+    "1": 0.214,
+    "2": 0.282,
+    "3": 0.46,
+    "4": 0.044,
+    "5": 0.0
+   }
+  },
+  "exported": true,
+  "uploaded": false
+ },
+ "ti": {
+  "prepared": true,
+  "neighbours": [
+   "gr",
+   "ti",
+   "ur",
+   "vs"
+  ],
+  "n_tiles": 90,
+  "need_km2": 1994,
+  "mask_km2": 457.3,
+  "prepare_min": 11.4
  }
 }
