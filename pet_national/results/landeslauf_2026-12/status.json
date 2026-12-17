@@ -868,5 +868,20 @@
   "need_km2": 1426,
   "mask_km2": 340.1,
   "prepare_min": 8.9
+ },
+ "bl": {
+  "prepared": true,
+  "neighbours": [
+   "ag",
+   "be",
+   "bl",
+   "bs",
+   "ju",
+   "so"
+  ],
+  "n_tiles": 41,
+  "need_km2": 1096,
+  "mask_km2": 241.0,
+  "prepare_min": 5.6
  }
 }
