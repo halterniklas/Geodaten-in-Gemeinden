@@ -37,10 +37,28 @@ def wgs_box(e, n):
     return [min(lo), min(la), max(lo), max(la)]
 
 
+def stac_by_id(coll, e, n):
+    """newest item of a 1 km tile, asked by item id (newest year first)"""
+    pre = coll.split(".")[-1]
+    for year in range(time.localtime().tm_year, 2009, -1):
+        u = f"https://data.geo.admin.ch/api/stac/v1/collections/{coll}/items/{pre}_{year}_{e // 1000}-{n // 1000}"
+        try:
+            return [json.load(urllib.request.urlopen(u, timeout=30))]
+        except urllib.error.HTTPError as ex:
+            if ex.code != 404:
+                raise
+    return []
+
+
 def stac_tile(coll, kind, e, n):
     """newest year of a 1 km tile"""
     q = f"https://data.geo.admin.ch/api/stac/v1/collections/{coll}/items?bbox=" + ",".join(map(str, wgs_box(e, n))) + "&limit=50"
-    feats = json.load(urllib.request.urlopen(q, timeout=60))["features"]
+    try:
+        feats = json.load(urllib.request.urlopen(q, timeout=60))["features"]
+    except urllib.error.HTTPError as ex:
+        if ex.code < 500:
+            raise
+        feats = stac_by_id(coll, e, n)   # the bbox search can be down for hours while single items still answer
     best = None
     for f in feats:
         parts = f["id"].split("_"); year, tile = parts[-2], parts[-1]
