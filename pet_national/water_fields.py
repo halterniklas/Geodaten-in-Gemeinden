@@ -20,7 +20,27 @@ bc = gpd.read_file("/home/user/data/pet2/src/tlm/swissTLM3D_2026_LV95_LN02.gdb",
                    bbox=(x0, y0, x1, y1), columns=["OBJEKTART"])
 wat = rasterize(((geom, 1) for geom in bc[bc.OBJEKTART.isin([5, 10])].geometry.force_2d()), (H, W), transform=tr,
                 fill=0, dtype="uint8").astype(bool)
-dsh = (distance_transform_edt(wat) * R).astype(np.float32)
+del bc
+
+
+def edt_blocks(m, scale, B=4000, P=1000):
+    """distance_transform_edt in B x B blocks with P cells overlap (memory: large cantons such as GR were killed
+    when the whole grid was done at once). Exact: a value below P cells cannot come from outside the padded block,
+    and no water body in Switzerland is wider than 2 x P x R = 20 km (checked)."""
+    out = np.zeros(m.shape, np.float32); Hh, Ww = m.shape
+    for r in range(0, Hh, B):
+        for c in range(0, Ww, B):
+            r0, c0, r1, c1 = max(r - P, 0), max(c - P, 0), min(r + B + P, Hh), min(c + B + P, Ww)
+            sub = m[r0:r1, c0:c1]
+            if not sub[r - r0:r - r0 + B, c - c0:c - c0 + B].any():
+                continue
+            d = distance_transform_edt(sub)[r - r0:r - r0 + B, c - c0:c - c0 + B]
+            assert d.max() < P, ("water body wider than the block overlap", r, c, d.max())
+            out[r:r + B, c:c + B] = d * scale     # same rounding as the former (edt * R).astype(float32)
+    return out
+
+
+dsh = edt_blocks(wat, R)
 lab, n = label(wat)
 wh = np.asarray(maximum(dsh, lab, index=np.arange(n + 1)), np.float32)[lab]
 dsh[~wat] = np.nan; wh[~wat] = np.nan
