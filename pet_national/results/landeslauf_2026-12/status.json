@@ -315,6 +315,46 @@
   "n_tiles": 43,
   "need_km2": 931,
   "mask_km2": 175.6,
-  "prepare_min": 8.8
+  "prepare_min": 8.8,
+  "computed": true,
+  "compute_min": 20.7,
+  "km2_per_min": 45.0,
+  "finalized": true,
+  "summary": {
+   "cells": 1653158,
+   "area_km2": 175.3,
+   "pet_pct": [
+    20.0,
+    28.3,
+    33.1,
+    34.9,
+    38.7
+   ],
+   "class_share": {
+    "1": 0.072,
+    "2": 0.193,
+    "3": 0.501,
+    "4": 0.234,
+    "5": 0.0
+   }
+  },
+  "exported": true,
+  "uploaded": false
+ },
+ "ur": {
+  "prepared": true,
+  "neighbours": [
+   "gr",
+   "lu",
+   "nw",
+   "ow",
+   "sz",
+   "ti",
+   "ur"
+  ],
+  "n_tiles": 19,
+  "need_km2": 342,
+  "mask_km2": 59.5,
+  "prepare_min": 7.8
  }
 }
