@@ -106,6 +106,18 @@ Alles Weitere (Stationen je Kanton, swissSURFACE3D/swissALTI3D, Sentinel-2, Habi
 Vegetationshöhenmodell) lädt `run_national.py` selbst. Start:
 `setsid nohup python pet_national/run_national.py /home/user/data/nat2 > /home/user/data/logs/national.log 2>&1 &`.
 
+## Landeslauf Dezember 2026: Upload nachholen
+
+Lauf `run_national.py /home/user/data/nat2` (Container ab 15.12.2026). Seit dem 17.12. nimmt der Microsoft-365-Connector
+in dieser Session keine Dateiverweise mehr an; die Karten aller Kantone ausser Zug liegen nur im Container unter
+`pet_national/export/<kanton>/` (Status je Kanton in `/home/user/data/nat2/status.json`). Hochgeladen sind: Zug
+(alle Produkte), sonst nur `summary_<kanton>.json`.
+
+In einer neuen Session (gleicher Container, sonst Kantone neu rechnen: `run_national.py` überspringt nichts, was fehlt):
+1. Prüfen, ob `sharepoint_upload_file` Dateiverweise `sha256:<hash>:<Pfad>` annimmt (eine kleine Datei testen).
+2. Für jeden Kanton alle Dateien aus `pet_national/export/<kanton>/` nach `PET-Modell/national_2026-12/<kanton>`
+   hochladen (`conflictBehavior: replace`), **eine Datei pro Aufruf**: parallele Uploads gingen bei Neustarts verloren.
+
 ## Plan Landeslauf
 
 Stand: Testlauf Zug fertig (`pet_national/README.md`). Die Kette ist bereit; Modell **E10** (`pet_national/cfg_E10.json`,
