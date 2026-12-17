@@ -58,14 +58,14 @@ def fetch(coll, kind, e, n, dst):
     with lk:
         if dst.exists() or dst.with_suffix(".none").exists():
             return
-        for k in range(5):
+        for k in range(16):     # swisstopo STAC outages (HTTP 503) can last tens of minutes: back off up to 5 min, ~1 h in total
             try:
                 b = stac_tile(coll, kind, e, n)
                 if b is None:
                     dst.with_suffix(".none").touch(); return
                 tmp = dst.with_suffix(".part"); urllib.request.urlretrieve(b[1], tmp); tmp.rename(dst); return
             except Exception as ex:
-                log("retry", dst.name, ex); time.sleep(5 + 10 * k)
+                log("retry", dst.name, ex); time.sleep(min(300, 5 + 10 * 2 ** k))
         raise RuntimeError(dst)
 
 
