@@ -77,16 +77,18 @@ def feather(r, guard=200.0, ramp=300.0):
             sub = a_[:, rs - r0:re_ - r0, cs - c0:ce - c0]; ww = w[rs - r0:re_ - r0, cs - c0:ce - c0]
             ok = np.isfinite(sub[0]); ww = np.where(ok, ww, 0)
             acc[:, rs:re_, cs:ce] += np.nan_to_num(sub) * ww; wsum[rs:re_, cs:ce] += ww
-    out = np.where(wsum > 0, acc / np.maximum(wsum, 1e-9), np.nan)
+    # in place (memory: GR mosaic ~150 M cells); same values as np.where(wsum > 0, acc / max(wsum, 1e-9), nan)
+    empty = wsum <= 0; np.maximum(wsum, 1e-9, out=wsum); acc /= wsum; acc[:, empty] = np.nan; del wsum, empty
+    out = acc
     # land-cover class: no averaging -> class of the tile with the largest weight is not tracked; take the rounded value
     out[4] = np.round(out[4])
-    return out.astype(np.float32), fo(x0, y1, r, r)
+    return out, fo(x0, y1, r, r)
 
 
 summary = {}
 for r in RES:
     a, tr = feather(r)
-    pet, elev = a[0], a[3]
+    pet, elev = a[0].copy(), a[3].copy()
     H, W = pet.shape
     with rasterio.open(D / "mask_100m.tif") as s:
         m = np.zeros((H, W), np.float32)
@@ -96,6 +98,7 @@ for r in RES:
     keep = (m > 0) & inkt
     pet = np.where(keep, pet, np.nan)
     np.save(D / f"bands_{r}m.npy", a); np.save(D / f"pet_full_{r}m.npy", a[0]); json.dump(list(tr)[:6], open(D / f"pet_full_{r}m_tr.json", "w"))   # for validation
+    del a
     p16 = np.where(np.isfinite(pet), np.round(pet * 10), -32768).astype(np.int16)
     cog(OUT / f"pet_14h_{NAME}_{r}m.tif", p16, tr, "int16", -32768, dict(TAGS, units="degC x 10", resolution=f"{r} m"))
     cls = np.zeros((H, W), np.uint8)
@@ -116,10 +119,12 @@ for r in RES:
     xs = tr.c + (np.arange(W) + 0.5) * r; ys = tr.f - (np.arange(H) + 0.5) * r
     used = {s for f in glob.glob(str(D / "tiles/*/scenario.json")) for s in json.load(open(f))["stations"]}
     S = [s for s in st["stations"] if s["abbr"] in used]
-    dmin = np.full((H, W), np.inf); zst = np.zeros((H, W))
-    for s in S:
-        dd = np.hypot(xs[None, :] - s["x"], ys[:, None] - s["y"]); b = dd < dmin; dmin[b] = dd[b]; zst[b] = s["alt"]
-    flags[(dmin > 20000) | (np.abs(e_ - zst) > 300)] |= 2
+    for r0_ in range(0, H, 1000):       # row blocks (memory), same float64 arithmetic as on the whole grid
+        ysb = ys[r0_:r0_ + 1000]; dmin = np.full((len(ysb), W), np.inf); zst = np.zeros((len(ysb), W))
+        for s in S:
+            dd = np.hypot(xs[None, :] - s["x"], ysb[:, None] - s["y"]); b = dd < dmin; dmin[b] = dd[b]; zst[b] = s["alt"]
+        flags[r0_:r0_ + 1000][(dmin > 20000) | (np.abs(e_[r0_:r0_ + 1000] - zst) > 300)] |= 2
+    del dmin, zst
     cov = {}
     for f in glob.glob(str(D / "tiles/*/coverage_10m.npz")):
         tid = Path(f).parent.name; x0, y0 = (int(v) * 1000 for v in tid.split("_"))
