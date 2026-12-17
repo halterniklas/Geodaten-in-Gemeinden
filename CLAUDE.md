@@ -1,5 +1,8 @@
 # Hinweise für Claude
 
+> **Zweig `claude/pet-landeslauf-auto`:** Zuerst `AUTONOM_PET.md` lesen. Dort steht, wie der PET-Landeslauf
+> ohne Rückfragen läuft und wohin die Ergebnisse kommen; das hat Vorrang vor «nachfragen» unten.
+
 ## Wo liegen welche Dateien?
 
 Dieses Projekt nutzt **zwei Speicherorte**:

@@ -1,10 +1,22 @@
 {
   "permissions": {
     "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "WebFetch",
+      "WebSearch",
+      "mcp__Microsoft_365__sharepoint_folder_search",
+      "mcp__Microsoft_365__sharepoint_search",
+      "mcp__Microsoft_365__read_resource",
+      "mcp__Microsoft_365__sharepoint_create_folder",
       "mcp__Microsoft_365__sharepoint_upload_file",
+      "mcp__Microsoft_365__sharepoint_update_file",
       "mcp__claude-code-remote__get_environment",
-      "mcp__claude-code-remote__read_documentation",
-      "mcp__Microsoft_365__sharepoint_create_folder"
+      "mcp__claude-code-remote__read_documentation"
     ]
   }
 }
