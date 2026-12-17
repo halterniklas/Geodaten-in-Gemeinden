@@ -37,19 +37,37 @@ def wgs_box(e, n):
     return [min(lo), min(la), max(lo), max(la)]
 
 
+STAC_IDX = {}     # (coll, kind, 5 km block) -> {tile: (year, href)}; one paged query per block instead of one per 1 km tile
+STAC_LOCK = {}
+
+
+def _stac_block(coll, kind, be, bn):
+    from pyproj import Transformer
+    t = Transformer.from_crs(2056, 4326, always_xy=True)
+    lo, la = t.transform([be + 300, be + 4700, be + 300, be + 4700], [bn + 300, bn + 300, bn + 4700, bn + 4700])
+    q = (f"https://data.geo.admin.ch/api/stac/v1/collections/{coll}/items?bbox="
+         + ",".join(map(str, [min(lo), min(la), max(lo), max(la)])) + "&limit=100")
+    idx = {}
+    while q:
+        js = json.load(urllib.request.urlopen(q, timeout=60))
+        for f in js["features"]:
+            parts = f["id"].split("_"); year, tile = parts[-2], parts[-1]
+            href = next((a["href"] for k, a in f["assets"].items() if k.endswith(kind)), None)
+            if href and (tile not in idx or year > idx[tile][0]):
+                idx[tile] = (year, href)
+        q = next((l["href"] for l in js.get("links", []) if l.get("rel") == "next"), None)
+    return idx
+
+
 def stac_tile(coll, kind, e, n):
     """newest year of a 1 km tile"""
-    q = f"https://data.geo.admin.ch/api/stac/v1/collections/{coll}/items?bbox=" + ",".join(map(str, wgs_box(e, n))) + "&limit=50"
-    feats = json.load(urllib.request.urlopen(q, timeout=60))["features"]
-    best = None
-    for f in feats:
-        parts = f["id"].split("_"); year, tile = parts[-2], parts[-1]
-        if tile != f"{e // 1000}-{n // 1000}":
-            continue
-        href = next((a["href"] for k, a in f["assets"].items() if k.endswith(kind)), None)
-        if href and (best is None or year > best[0]):
-            best = (year, href)
-    return best
+    key = (coll, kind, e // 5000 * 5000, n // 5000 * 5000)
+    with LOCK:
+        lk = STAC_LOCK.setdefault(key, threading.Lock())
+    with lk:
+        if key not in STAC_IDX:
+            STAC_IDX[key] = _stac_block(coll, kind, key[2], key[3])
+    return STAC_IDX[key].get(f"{e // 1000}-{n // 1000}")
 
 
 def fetch(coll, kind, e, n, dst):
