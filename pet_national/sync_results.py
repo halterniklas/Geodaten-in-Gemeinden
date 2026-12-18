@@ -25,7 +25,7 @@ def git(*a, check=True):
 
 
 def table(st):
-    rows = ["| Kanton | Kacheln | Fläche km² (Maske) | Rechenzeit min | km²/min | PET P50 °C | PET P95 °C | Anteil ≥ 35 °C | Validierung 10 m (R² / MAE / Bias) |",
+    rows = ["| Kanton | Kacheln | Fläche km² (Maske) | Rechenzeit min | km²/min | PET P50 °C | PET P99 °C | Anteil ≥ 35 °C | Validierung 10 m (R² / MAE / Bias) |",
             "|---|---|---|---|---|---|---|---|---|"]
     for a, s in st.items():
         if a.startswith("_") or not s.get("exported"):
