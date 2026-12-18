@@ -1,6 +1,6 @@
 # Landeslauf 2026-12: Stand je Kanton
 
-Automatisch aus `status.json` (Stand 2026-12-18 01:44 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
+Automatisch aus `status.json` (Stand 2026-12-18 02:52 UTC). Karten lokal in `pet_national/export/<kürzel>/`.
 
 | Kanton | Kacheln | Fläche km² (Maske) | Rechenzeit min | km²/min | PET P50 °C | PET P95 °C | Anteil ≥ 35 °C | Validierung 10 m (R² / MAE / Bias) |
 |---|---|---|---|---|---|---|---|---|
@@ -28,3 +28,4 @@ Automatisch aus `status.json` (Stand 2026-12-18 01:44 UTC). Karten lokal in `pet
 | Jura (JU) | 51 | 187.8 | 22.3 | 53.4 | 36.2 | 40.0 | 0.612 | – |
 | Neuenburg (NE) | 36 | 195.5 | 19.8 | 46.0 | 31.9 | 38.5 | 0.181 | – |
 | Freiburg (FR) | 82 | 536.2 | 42.2 | 62.4 | 34.5 | 39.0 | 0.407 | – |
+| Waadt (VD) | 144 | 972.2 | 66.7 | 65.9 | 33.9 | 38.6 | 0.344 | – |
